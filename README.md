@@ -1,0 +1,67 @@
+# Sun Path Dashboard
+
+A 1200 × 1600 sun-path dashboard for colour E Ink displays such as the Seeed E1004. It is a companion to the [Solar System Dashboard](https://github.com/skie97/solar_system_dashboard) and uses the same six-colour palette and Inter typeface, on a white background.
+
+The dashboard is a single static web page. The display loads `index.html` directly, and the page draws everything in the browser, so no build step, server code, API or credentials are needed.
+
+## What it shows
+
+The sky chart is a top-down view of the sky. The horizon is the outer ring, the point straight overhead is the centre, and the dotted rings mark 30° and 60° above the horizon. The chart is turned so that the facing direction of the wall (336°, NNW, by default) is at the top. N is marked in red.
+
+| Element | Meaning |
+| --- | --- |
+| Thick yellow line with dots | Today's sun track, with a dot at each hour of local time |
+| Yellow "NOW" disc | The sun's position when the page was drawn (hidden when the sun is down) |
+| Red dotted line | June solstice track |
+| Black dotted line | Equinox track |
+| Blue dotted line | December solstice track |
+| Green arc and dashed green line | The side of the sky the wall faces, and the wall itself |
+
+Below the chart:
+
+- **Sun now:** the sun's height above the horizon, its compass bearing, and whether it is in front of or behind the wall.
+- **Daylight:** the length of the day, with sunrise and sunset times.
+- **Sun on wall:** how long the sun is above the horizon and in front of the wall today, and the times when that happens. This assumes a flat wall with nothing blocking it. It does not account for nearby buildings, trees or overhangs.
+- **Table:** civil dawn and dusk (sun 6° below the horizon), sunrise, solar noon, sunset, the sun's height at noon, and the compass bearings of sunrise and sunset.
+
+The page redraws itself every minute. On a display that refreshes every 30 minutes, each refresh shows the sun's position at that moment.
+
+## Hosting
+
+Any static host works. With GitHub Pages:
+
+1. Put `index.html` in the root of the repository.
+2. Under **Settings → Pages → Build and deployment**, choose **Deploy from a branch** and select the branch and the `/ (root)` folder.
+3. Point the display at `https://<owner>.github.io/<repository>/`.
+
+The page also works when opened straight from disk (`file://`) or from a local web server.
+
+## Settings
+
+Add URL parameters to change the defaults, for example:
+
+```
+https://<owner>.github.io/<repository>/?facing=270&palette=device
+```
+
+| Parameter | Default | Purpose |
+| --- | --- | --- |
+| `lat` | `1.3370084183047615` | Latitude in decimal degrees (north is positive) |
+| `lon` | `103.95550773799906` | Longitude in decimal degrees (east is positive) |
+| `facing` | `336` | Direction the wall faces, in degrees clockwise from true north. This direction is drawn at the top of the chart. |
+| `tz` | `Asia/Singapore` | IANA time zone for all times shown. Set this when you change the location. |
+| `t` | current time | Draw a fixed moment instead of the current time, in ISO 8601 format, such as `2026-06-21T08:30`. Without an offset, the time is read in `tz`. |
+| `palette` | `pure` | Use `device` for the panel's measured colours instead of pure RGB. |
+| `rotate` | `0` | Clockwise rotation in degrees: `0`, `90`, `180` or `270`. At `90` and `270` the layout becomes 1600 × 1200. |
+
+In a regular browser, press **S** or double-click the page to open a settings panel. The panel saves its values in that browser's local storage. URL parameters take priority over saved settings.
+
+## Display notes
+
+- The drawing scales to fit the browser window. At a 1200 × 1600 viewport it is shown pixel for pixel.
+- The browser needs JavaScript and a reasonably modern engine (recent Chrome, Chromium, WebKit or Firefox).
+- The Inter font loads from Google Fonts. If the display has no internet access, the page falls back to Helvetica or Arial. To avoid that, download the Inter font files next to `index.html` and replace the Google Fonts `<link>` with a local `@font-face` rule.
+
+## How it works
+
+The sun's position is calculated in the page with the [NOAA solar position equations](https://gml.noaa.gov/grad/solcalc/calcdetails.html), including the equation of time and an approximate correction for atmospheric refraction. Sunrise and sunset are taken where the sun's centre is 0.833° below the horizon, and civil dawn and dusk at 6° below. Times are found by stepping through the local day minute by minute, so they are accurate to about a minute.
