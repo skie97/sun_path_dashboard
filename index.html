@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sun Path Dashboard</title>
+<meta name="claude:search" content="A sun path dashboard sized for a 1200 by 1600 colour E Ink display. It draws a polar sky chart of today's sun track, the solstice and equinox tracks, the sun's current position and which side of a facing wall gets direct sun, with sunrise, sunset, daylight and twilight times below. White background with a six-colour palette, like a solar or astronomy poster.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=block" rel="stylesheet">
+<style>
+/* VOICE: quiet instrument panel for a wall-mounted E Ink screen
+   IDEA: a sun-path chart / sky dome as printed on solar site surveys
+   PICTURE: top-down polar sky plot oriented to the wall's facing direction
+   COLOUR and TYPE: Spectra 6 pure palette on a white ground (black ink; blue, green, red, yellow accents); Inter
+   LAYOUT: fixed 1200x1600 canvas, header, dial, title, three stat blocks, eight-column table */
+html,body{margin:0;height:100%;background:#fff;overflow:hidden}
+#stage{display:block;width:100vw;height:100vh}
+#cfg{position:fixed;inset:auto 16px 16px auto;background:#fff;color:#000;font:15px/1.4 Inter,system-ui,sans-serif;padding:16px;border:2px solid #000;display:none;width:300px;z-index:2}
+#cfg.on{display:block}
+#cfg label{display:block;margin:6px 0 2px}
+#cfg input{width:100%;box-sizing:border-box;font:16px Inter,system-ui,sans-serif;padding:6px;background:#fff;color:#000;border:1px solid #000}
+#cfg .row{display:flex;gap:8px;margin-top:12px}
+#cfg button{flex:1;font:600 15px Inter,system-ui,sans-serif;padding:10px;background:#ff0;color:#000;border:0;cursor:pointer}
+#cfg button.alt{background:#000;color:#fff}
+#cfg small{display:block;color:#333;margin-top:8px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg id="stage" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1600" preserveAspectRatio="xMidYMid meet"></svg>
+<form id="cfg" autocomplete="off">
+  <strong>Settings</strong>
+  <label for="f-lat">Latitude</label><input id="f-lat" inputmode="decimal">
+  <label for="f-lon">Longitude</label><input id="f-lon" inputmode="decimal">
+  <label for="f-face">Facing (degrees from true north)</label><input id="f-face" inputmode="decimal">
+  <label for="f-tz">Time zone (IANA)</label><input id="f-tz">
+  <label for="f-t">Fixed time (optional, ISO 8601)</label><input id="f-t" placeholder="2026-06-21T12:00">
+  <div class="row"><button type="submit">Apply</button><button type="button" class="alt" id="f-reset">Defaults</button><button type="button" class="alt" id="f-close">Close</button></div>
+  <small>Press S or double-click to toggle. URL parameters (lat, lon, facing, tz, t, palette, rotate) override these.</small>
+</form>
+<script>
+{
+const DEF = {lat: 1.3370084183047615, lon: 103.95550773799906, facing: 336, tz: 'Asia/Singapore', t: ''};
+const Q = new URLSearchParams(location.search);
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem('sunpath-cfg') || '{}') || {}; } catch (e) { saved = {}; }
+const num = (v, d) => (v === null || v === undefined || v === '' || !isFinite(+v)) ? d : +v;
+function config() {
+  return {
+    lat: num(Q.get('lat'), num(saved.lat, DEF.lat)),
+    lon: num(Q.get('lon'), num(saved.lon, DEF.lon)),
+    facing: ((num(Q.get('facing'), num(saved.facing, DEF.facing)) % 360) + 360) % 360,
+    tz: Q.get('tz') || saved.tz || DEF.tz,
+    t: Q.get('t') || saved.t || '',
+    palette: Q.get('palette') === 'device' ? 'device' : 'pure',
+    rotate: [0, 90, 180, 270].includes(+Q.get('rotate')) ? +Q.get('rotate') : 0
+  };
+}
+const PAL = {
+  pure:   {bk: '#000000', wh: '#ffffff', bl: '#0000ff', gr: '#00ff00', rd: '#ff0000', ye: '#ffff00'},
+  device: {bk: '#191e21', wh: '#e8e8e8', bl: '#2157ba', gr: '#125f20', rd: '#b21318', ye: '#efde44'}
+};
+
+/* ---------- solar maths (NOAA algorithm) ---------- */
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+function solarCore(ms) {
+  const jd = ms / 86400000 + 2440587.5, T = (jd - 2451545) / 36525;
+  const L0 = (280.46646 + T * (36000.76983 + T * 0.0003032)) % 360;
+  const M = 357.52911 + T * (35999.05029 - 0.0001537 * T);
+  const e = 0.016708634 - T * (0.000042037 + 0.0000001267 * T);
+  const Mr = M * D2R;
+  const C = Math.sin(Mr) * (1.914602 - T * (0.004817 + 0.000014 * T)) + Math.sin(2 * Mr) * (0.019993 - 0.000101 * T) + Math.sin(3 * Mr) * 0.000289;
+  const om = (125.04 - 1934.136 * T) * D2R;
+  const lam = (L0 + C - 0.00569 - 0.00478 * Math.sin(om)) * D2R;
+  const eps0 = 23 + (26 + (21.448 - T * (46.815 + T * (0.00059 - T * 0.001813))) / 60) / 60;
+  const eps = (eps0 + 0.00256 * Math.cos(om)) * D2R;
+  const decl = Math.asin(Math.sin(eps) * Math.sin(lam)) * R2D;
+  const y = Math.tan(eps / 2) ** 2, L = L0 * D2R;
+  const eot = 4 * R2D * (y * Math.sin(2 * L) - 2 * e * Math.sin(Mr) + 4 * e * y * Math.sin(Mr) * Math.cos(2 * L) - 0.5 * y * y * Math.sin(4 * L) - 1.25 * e * e * Math.sin(2 * Mr));
+  return {decl, eot};
+}
+function altAz(lat, decl, H) {
+  const p = lat * D2R, d = decl * D2R, h = H * D2R;
+  const alt = Math.asin(Math.sin(p) * Math.sin(d) + Math.cos(p) * Math.cos(d) * Math.cos(h)) * R2D;
+  let az = Math.atan2(Math.sin(h), Math.cos(h) * Math.sin(p) - Math.tan(d) * Math.cos(p)) * R2D + 180;
+  return {alt, az: ((az % 360) + 360) % 360};
+}
+function refract(alt) {
+  if (alt < -1.5) return alt;
+  return alt + 1.02 / Math.tan((alt + 10.3 / (alt + 5.11)) * D2R) / 60;
+}
+function sunAt(ms, lat, lon) {
+  const {decl, eot} = solarCore(ms);
+  const d = new Date(ms);
+  const utcMin = d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60;
+  const tst = (((utcMin + eot + 4 * lon) % 1440) + 1440) % 1440;
+  const H = tst / 4 - 180;
+  const g = altAz(lat, decl, H);
+  return {alt: g.alt, app: refract(g.alt), az: g.az, decl};
+}
+
+/* ---------- time zone helpers ---------- */
+const fmtCache = {};
+function tzOffset(ms, tz) {
+  const f = fmtCache[tz] || (fmtCache[tz] = new Intl.DateTimeFormat('en-US', {timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit'}));
+  const p = {}; for (const x of f.formatToParts(new Date(ms))) p[x.type] = x.value;
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
+}
+function localDayStart(ms, tz) {
+  const l = new Date(ms + tzOffset(ms, tz));
+  const mid = Date.UTC(l.getUTCFullYear(), l.getUTCMonth(), l.getUTCDate());
+  let s = mid - tzOffset(mid, tz);
+  s = mid - tzOffset(s, tz);
+  return s;
+}
+const pad = n => String(n).padStart(2, '0');
+function hm(ms, tz) { if (ms == null) return '—'; const l = new Date(ms + tzOffset(ms, tz)); return pad(l.getUTCHours()) + ':' + pad(l.getUTCMinutes()); }
+function dur(min) { min = Math.round(min); return Math.floor(min / 60) + 'h ' + pad(min % 60) + 'm'; }
+const PTS = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const point = az => PTS[Math.round((((az % 360) + 360) % 360) / 22.5) % 16];
+function parseFixed(t) {
+  if (!t) return null;
+  const hasZone = /([zZ]|[+-]\d\d:?\d\d)$/.test(t);
+  const ms = Date.parse(hasZone ? t : t + 'Z');
+  return isFinite(ms) ? {ms, local: !hasZone} : null;
+}
+
+/* ---------- drawing helpers ---------- */
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+function txt(x, y, s, size, fill, o = {}) {
+  return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${size}" fill="${fill}" font-weight="${o.w || 600}" text-anchor="${o.a || 'start'}"${o.ls ? ` letter-spacing="${o.ls}"` : ''}${o.db ? ` dominant-baseline="${o.db}"` : ''}>${esc(s)}</text>`;
+}
+function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
+
+function render() {
+  const c = config(), B = PAL[c.palette], P = {...B, bk: B.wh, wh: B.bk};
+  const fixed = parseFixed(c.t);
+  let now = Date.now();
+  if (fixed) now = fixed.local ? fixed.ms - tzOffset(fixed.ms, c.tz) : fixed.ms;
+  const day0 = localDayStart(now, c.tz);
+  const CX = 600, CY = 590, R = 450;
+  const proj = (alt, az) => {
+    const r = (90 - Math.max(alt, 0)) / 90 * R, th = (az - c.facing) * D2R;
+    return [CX + r * Math.sin(th), CY - r * Math.cos(th)];
+  };
+  const onFacade = az => Math.cos((az - c.facing) * D2R) > 0;
+
+  /* sample today minute by minute */
+  const N = 24 * 60, S = [];
+  for (let i = 0; i <= N + 60; i++) S.push(sunAt(day0 + i * 60000, c.lat, c.lon));
+  const dayLen = Math.round((localDayStart(day0 + 30 * 3600000, c.tz) - day0) / 60000);
+  const cross = (lvl, rising) => {
+    for (let i = 0; i < dayLen; i++) {
+      const a = S[i].alt, b = S[i + 1].alt;
+      if (rising ? (a < lvl && b >= lvl) : (a >= lvl && b < lvl)) return day0 + (i + (lvl - a) / (b - a)) * 60000;
+    }
+    return null;
+  };
+  const rise = cross(-0.833, true), set = cross(-0.833, false);
+  const dawn = cross(-6, true), dusk = cross(-6, false);
+  let ni = 0; for (let i = 1; i < dayLen; i++) if (S[i].alt > S[ni].alt) ni = i;
+  const noon = day0 + ni * 60000, noonAlt = S[ni].app;
+  let daylight = 0, facadeMin = 0; const ranges = []; let open = null;
+  for (let i = 0; i < dayLen; i++) {
+    const up = S[i].alt > -0.833; if (up) daylight++;
+    const lit = up && onFacade(S[i].az);
+    if (lit) { facadeMin++; if (open == null) open = i; }
+    else if (open != null) { ranges.push([open, i]); open = null; }
+  }
+  if (open != null) ranges.push([open, dayLen]);
+  const riseAz = rise ? sunAt(rise, c.lat, c.lon).az : null, setAz = set ? sunAt(set, c.lat, c.lon).az : null;
+  const cur = sunAt(now, c.lat, c.lon);
+
+  let o = '';
+  o += `<rect width="1200" height="1600" fill="${P.bk}"/>`;
+  o += `<defs><clipPath id="dial"><circle cx="${CX}" cy="${CY}" r="${R}"/></clipPath></defs>`;
+
+  /* stars */
+  const rnd = rng(20261210);
+  for (let k = 0; k < 140; k++) {
+    const x = 30 + rnd() * 1140, y = 90 + rnd() * 1000;
+    if (Math.hypot(x - CX, y - CY) < R + 75) continue;
+    const pick = rnd(), col = pick < 0.7 ? P.wh : pick < 0.85 ? P.rd : P.bl;
+    o += `<rect x="${x.toFixed(0)}" y="${y.toFixed(0)}" width="${rnd() < 0.8 ? 2 : 3}" height="${rnd() < 0.8 ? 2 : 3}" fill="${col}"/>`;
+  }
+  const sparkle = (x, y, s, col) => `<path d="M${x} ${y - s}Q${x + s * 0.12} ${y - s * 0.12} ${x + s} ${y}Q${x + s * 0.12} ${y + s * 0.12} ${x} ${y + s}Q${x - s * 0.12} ${y + s * 0.12} ${x - s} ${y}Q${x - s * 0.12} ${y - s * 0.12} ${x} ${y - s}Z" fill="${col}"/>`;
+  o += sparkle(110, 170, 18, P.rd) + sparkle(1100, 210, 16, P.bl) + sparkle(105, 1010, 16, P.bl) + sparkle(1095, 1020, 18, P.rd);
+
+  const [bx1, by1] = proj(0, c.facing - 90), [bx2, by2] = proj(0, c.facing + 90);
+
+  /* altitude rings */
+  for (const a of [30, 60]) o += `<circle cx="${CX}" cy="${CY}" r="${(90 - a) / 90 * R}" fill="none" stroke="${P.wh}" stroke-width="3" stroke-linecap="round" stroke-dasharray="0 11"/>`;
+  o += `<circle cx="${CX}" cy="${CY}" r="${R}" fill="none" stroke="${P.wh}" stroke-width="3"/>`;
+  for (const a of [30, 60]) { const r = (90 - a) / 90 * R; o += txt(CX + 8, CY - r + 26, a + '°', 20, P.wh, {w: 500}); }
+  o += `<path d="M${CX - 9} ${CY}H${CX + 9}M${CX} ${CY - 9}V${CY + 9}" stroke="${P.wh}" stroke-width="2"/>`;
+
+  /* compass ticks and labels */
+  for (let az = 0; az < 360; az += 5) {
+    const th = (az - c.facing) * D2R, len = az % 45 === 0 ? 18 : az % 15 === 0 ? 11 : 6;
+    const sx = Math.sin(th), sy = -Math.cos(th);
+    o += `<line x1="${(CX + sx * R).toFixed(1)}" y1="${(CY + sy * R).toFixed(1)}" x2="${(CX + sx * (R + len)).toFixed(1)}" y2="${(CY + sy * (R + len)).toFixed(1)}" stroke="${P.wh}" stroke-width="${az % 45 === 0 ? 3 : 2}"/>`;
+  }
+  ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].forEach((lab, k) => {
+    const th = (k * 45 - c.facing) * D2R, rr = R + 44;
+    if (Math.abs(Math.sin(th)) < 0.2 && Math.cos(th) > 0) return; // keep top clear for facing label
+    o += txt(CX + Math.sin(th) * rr, CY - Math.cos(th) * rr, lab, 28, lab === 'N' ? P.rd : P.wh, {w: 700, a: 'middle', db: 'central'});
+  });
+
+  /* facade line, front arc and facing marker */
+  o += `<line x1="${bx1}" y1="${by1}" x2="${bx2}" y2="${by2}" stroke="${P.gr}" stroke-width="4" stroke-dasharray="14 8"/>`;
+  const Ra = R + 26;
+  const [ax1, ay1] = [CX + Ra * Math.sin(-Math.PI / 2), CY], [ax2, ay2] = [CX + Ra * Math.sin(Math.PI / 2), CY];
+  void ax1; void ax2; void ay1; void ay2;
+  o += `<path d="M${CX - Ra} ${CY}A${Ra} ${Ra} 0 0 1 ${CX + Ra} ${CY}" fill="none" stroke="${P.gr}" stroke-width="6"/>`;
+  o += `<path d="M${CX} ${CY - R - 34}l-14 -18h28z" fill="${P.gr}"/>`;
+  o += txt(CX, CY - R - 64, `FACING ${Math.round(c.facing)}° ${point(c.facing)}`, 24, P.wh, {w: 700, a: 'middle', ls: 3});
+
+  /* reference tracks: June solstice, equinox, December solstice */
+  const track = (decl, col, width, dash) => {
+    let d = '', pen = false;
+    for (let H = -180; H <= 180; H += 1) {
+      const g = altAz(c.lat, decl, H), a = refract(g.alt);
+      if (a >= 0) { const [x, y] = proj(a, g.az); d += (pen ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1); pen = true; } else pen = false;
+    }
+    return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+  };
+  o += track(23.44, P.rd, 5, '0 12') + track(0, P.wh, 3, '0 10') + track(-23.44, P.bl, 5, '0 12');
+
+  /* today's track */
+  let d = '', pen = false;
+  for (let i = 0; i <= dayLen; i += 2) {
+    const s = S[i];
+    if (s.app >= 0) { const [x, y] = proj(s.app, s.az); d += (pen ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1); pen = true; } else pen = false;
+  }
+  o += `<path d="${d}" fill="none" stroke="${P.wh}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>`;
+  o += `<path d="${d}" fill="none" stroke="${P.ye}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+  /* hour marks on today's track */
+  const [qx, qy] = proj(noonAlt, S[ni].az);
+  const away = Math.hypot(qx - CX, qy - CY) > 40;
+  const curXY = cur.app > -0.833 ? proj(cur.app, cur.az) : [-999, -999];
+  const firstHour = Math.ceil((day0 + 1) / 3600000) * 3600000;
+  for (let t = firstHour - 3600000 * 2; t < day0 + dayLen * 60000; t += 3600000) {
+    const i = Math.round((t - day0) / 60000);
+    if (i < 3 || i > dayLen - 3 || S[i].app < 1.5) continue;
+    const [x, y] = proj(S[i].app, S[i].az);
+    const [xa, ya] = proj(Math.max(S[i - 3].app, 0), S[i - 3].az), [xb, yb] = proj(Math.max(S[i + 3].app, 0), S[i + 3].az);
+    let tx = xb - xa, ty = yb - ya; const L = Math.hypot(tx, ty) || 1; tx /= L; ty /= L;
+    let nx = -ty, ny = tx;
+    if (away ? (nx * (qx - CX) + ny * (qy - CY)) < 0 : nx < 0) { nx = -nx; ny = -ny; }
+    o += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="8" fill="${P.ye}" stroke="${P.wh}" stroke-width="2.5"/>`;
+    if (Math.hypot(x + nx * 30 - curXY[0], y + ny * 30 - curXY[1]) > 48) o += txt(x + nx * 30, y + ny * 30, hm(t, c.tz).slice(0, 2), 22, P.wh, {w: 600, a: 'middle', db: 'central'});
+  }
+
+  /* the sun now */
+  if (cur.app > -0.833) {
+    const [x, y] = proj(cur.app, cur.az);
+    o += `<line x1="${CX}" y1="${CY}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${P.ye}" stroke-width="2" stroke-dasharray="2 6"/>`;
+    o += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="35" fill="${P.wh}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="31" fill="${P.bk}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="27" fill="${P.ye}" stroke="${P.wh}" stroke-width="2"/>`;
+    o += txt(x, y + 1, 'NOW', 15, P.wh, {w: 700, a: 'middle', db: 'central'});
+  }
+
+  /* header */
+  const lnow = new Date(now + tzOffset(now, c.tz));
+  const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][lnow.getUTCDay()];
+  const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][lnow.getUTCMonth()];
+  o += `<rect x="60" y="43" width="18" height="7" fill="${P.ye}" stroke="${P.wh}" stroke-width="1"/>`;
+  o += txt(94, 63, 'SUN PATH', 25, P.wh, {w: 600, ls: 6});
+  o += txt(1140, 63, `${DOW}  ${MON} ${lnow.getUTCDate()}, ${lnow.getUTCFullYear()}  ·  ${pad(lnow.getUTCHours())}:${pad(lnow.getUTCMinutes())}`, 25, P.bl, {w: 700, a: 'end', ls: 3});
+
+  /* title */
+  o += txt(600, 1188, 'Sun Path', 112, P.wh, {w: 700, a: 'middle', ls: -2});
+  const latS = Math.abs(c.lat).toFixed(4) + '° ' + (c.lat >= 0 ? 'N' : 'S'), lonS = Math.abs(c.lon).toFixed(4) + '° ' + (c.lon >= 0 ? 'E' : 'W');
+  o += txt(600, 1234, `${latS}  ·  ${lonS}  ·  Sun declination ${S[ni].decl.toFixed(1)}°`, 27, P.bl, {w: 500, a: 'middle'});
+  /* legend */
+  const leg = [['Today', P.ye, 7, ''], ['June solstice', P.rd, 5, '0 12'], ['Equinox', P.wh, 3, '0 10'], ['Dec solstice', P.bl, 5, '0 12']];
+  let lx = 600, widths = leg.map(l => 52 + l[0].length * 11.2 + 28), tot = widths.reduce((a, b) => a + b, 0) - 28; lx = 600 - tot / 2;
+  leg.forEach((l, k) => {
+    if (l[1] === P.ye) o += `<line x1="${lx + 4}" y1="1268" x2="${lx + 40}" y2="1268" stroke="${P.wh}" stroke-width="11" stroke-linecap="round"/>`;
+    if (l[1]) o += `<line x1="${lx + 4}" y1="1268" x2="${lx + 40}" y2="1268" stroke="${l[1]}" stroke-width="${l[2]}" stroke-linecap="round"${l[3] ? ` stroke-dasharray="${l[3]}"` : ''}/>`;
+    o += txt(lx + 52, 1275, l[0], 20, P.wh, {w: 500});
+    lx += widths[k];
+  });
+
+  /* stat blocks */
+  const block = (x, col, label, big, sub) => {
+    return `<rect x="${x}" y="1300" width="7" height="118" fill="${col}"/>` + txt(x + 28, 1330, label, 21, P.wh, {w: 600, ls: 4}) + txt(x + 28, 1385, big, 50, P.wh, {w: 700}) + txt(x + 28, 1414, sub, 22, P.wh, {w: 400});
+  };
+  let nowBig, nowSub;
+  if (cur.app > -0.833) { nowBig = Math.max(cur.app, 0).toFixed(1) + '° up'; nowSub = `${Math.round(cur.az)}° ${point(cur.az)} · ${onFacade(cur.az) ? 'on the wall' : 'behind the wall'}`; }
+  else { nowBig = 'Set'; const nextRise = now < (rise || 0) ? rise : cross(-0.833, true) && rise + 86400000; nowSub = now < (rise || 0) ? `rises at ${hm(rise, c.tz)}` : `rose ${hm(rise, c.tz)} · set ${hm(set, c.tz)}`; void nextRise; }
+  const fr = ranges.map(r => `${hm(day0 + r[0] * 60000, c.tz)}–${hm(day0 + r[1] * 60000, c.tz)}`);
+  const facSub = fr.length === 0 ? 'no direct sun today' : fr.length <= 2 ? fr.join(', ') : `${fr.length} windows today`;
+  o += block(60, P.ye, 'SUN NOW', nowBig, nowSub);
+  o += block(420, P.bl, 'DAYLIGHT', dur(daylight), `${hm(rise, c.tz)} → ${hm(set, c.tz)}`);
+  o += block(780, P.gr, 'SUN ON WALL', dur(facadeMin), facSub);
+
+  /* table */
+  o += `<rect x="60" y="1443" width="1080" height="2" fill="${P.bl}"/>`;
+  o += txt(600, 1478, 'TODAY  /  LOCAL TIME AND BEARINGS', 21, P.wh, {w: 500, a: 'middle', ls: 5});
+  const cols = [
+    ['Dawn', hm(dawn, c.tz), P.bl], ['Sunrise', hm(rise, c.tz), P.ye], ['Solar noon', hm(noon, c.tz), P.wh], ['Sunset', hm(set, c.tz), P.rd],
+    ['Dusk', hm(dusk, c.tz), P.bl], ['Noon alt.', noonAlt.toFixed(1) + '°', P.wh], ['Rise az.', riseAz == null ? '—' : Math.round(riseAz) + '°', P.ye], ['Set az.', setAz == null ? '—' : Math.round(setAz) + '°', P.rd]
+  ];
+  cols.forEach((cl, k) => {
+    const x = 127 + k * 135;
+    o += `<circle cx="${x}" cy="1504" r="7" fill="${cl[2]}" stroke="${P.wh}" stroke-width="1.5"/>`;
+    o += txt(x, 1537, cl[0], 21, P.wh, {w: 500, a: 'middle'});
+    o += txt(x, 1572, cl[1], 28, P.wh, {w: 600, a: 'middle'});
+  });
+
+  const svg = document.getElementById('stage');
+  svg.setAttribute('font-family', 'Inter, Helvetica, Arial, sans-serif');
+  if (c.rotate === 90 || c.rotate === 270) {
+    svg.setAttribute('viewBox', '0 0 1600 1200');
+    o = `<g transform="${c.rotate === 90 ? 'translate(1600 0) rotate(90)' : 'translate(0 1200) rotate(-90)'}">${o}</g>`;
+  } else {
+    svg.setAttribute('viewBox', '0 0 1200 1600');
+    if (c.rotate === 180) o = `<g transform="translate(1200 1600) rotate(180)">${o}</g>`;
+  }
+  svg.innerHTML = o;
+  document.title = `Sun Path · ${hm(now, c.tz)}`;
+}
+
+/* ---------- settings panel ---------- */
+const form = document.getElementById('cfg');
+const fld = id => document.getElementById(id);
+function fillForm() { const c = config(); fld('f-lat').value = c.lat; fld('f-lon').value = c.lon; fld('f-face').value = c.facing; fld('f-tz').value = c.tz; fld('f-t').value = c.t; }
+function toggle() { form.classList.toggle('on'); if (form.classList.contains('on')) fillForm(); }
+document.addEventListener('keydown', e => { if ((e.key === 's' || e.key === 'S') && !(e.target instanceof HTMLInputElement)) toggle(); if (e.key === 'Escape') form.classList.remove('on'); });
+document.getElementById('stage').addEventListener('dblclick', toggle);
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  let tz = fld('f-tz').value.trim() || DEF.tz;
+  try { new Intl.DateTimeFormat('en-US', {timeZone: tz}); } catch (err) { fld('f-tz').value = 'Unknown zone'; return; }
+  saved = {lat: fld('f-lat').value.trim(), lon: fld('f-lon').value.trim(), facing: fld('f-face').value.trim(), tz, t: fld('f-t').value.trim()};
+  try { localStorage.setItem('sunpath-cfg', JSON.stringify(saved)); } catch (err) {}
+  render(); form.classList.remove('on');
+});
+fld('f-reset').addEventListener('click', () => { saved = {}; try { localStorage.removeItem('sunpath-cfg'); } catch (err) {} fillForm(); render(); });
+fld('f-close').addEventListener('click', () => form.classList.remove('on'));
+
+/* ---------- run ---------- */
+render();
+const ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+ready.then(render);
+const tick = () => { render(); setTimeout(tick, 60000 - (Date.now() % 60000) + 200); };
+setTimeout(tick, 60000 - (Date.now() % 60000) + 200);
+}
+</script>
+</body>
+</html>
