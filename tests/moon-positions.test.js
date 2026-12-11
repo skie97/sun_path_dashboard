@@ -13,11 +13,18 @@ const HORIZONS = {
   Triton: { '2027-01-01T00:00:00Z': [-157837.8, 158782.7, 275135.2], '2028-06-01T00:00:00Z': [-199438.7, 113798.8, 270371.6] },
 };
 
+// Outside the fits' 2025–2028 window, for how the fitted moons age.
+const HORIZONS_LONG_TERM = {
+  Titan: { '2024-01-01T00:00:00Z': [923602.4, 639181.2, -421658.1], '2030-01-01T00:00:00Z': [-1140928.4, -400565.6, 319870.5], '2032-01-01T00:00:00Z': [-781278.3, 893928.1, -382239.3], '2036-01-01T00:00:00Z': [1169449.6, -201849.4, -13419.4] },
+  Titania: { '2024-01-01T00:00:00Z': [307077.9, -107752, -289704.8], '2030-01-01T00:00:00Z': [354407.2, -42481.2, 251779.7], '2032-01-01T00:00:00Z': [20954.2, 55800.7, 433077.2], '2036-01-01T00:00:00Z': [-378753.9, 109114.2, 188488.8] },
+  Triton: { '2024-01-01T00:00:00Z': [149430.3, -167250.8, -274921.8], '2030-01-01T00:00:00Z': [165962.9, -150215.3, -275271.8], '2032-01-01T00:00:00Z': [-207405.4, -279551.4, -68610.9], '2036-01-01T00:00:00Z': [291859.5, 169547.5, -109200.1] },
+};
+
 const bearing = (x, y) => Math.atan2(y, x) * 180 / Math.PI;
 const angleBetween = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
-const bearingError = (name, iso) => {
+const bearingError = (name, iso, references = HORIZONS) => {
   const moon = moonOffsets(Date.parse(iso)).find(m => m.name === name);
-  const [x, y] = HORIZONS[name][iso];
+  const [x, y] = references[name][iso];
   return angleBetween(bearing(moon.x, moon.y), bearing(x, y));
 };
 
@@ -36,17 +43,30 @@ test('should_point_the_moon_and_galilean_moons_within_1_degree_of_horizons', () 
   }
 });
 
-test('should_point_the_fitted_moons_within_2_degrees_at_the_fit_epoch', () => {
+test('should_point_the_fitted_moons_within_0_1_degrees_inside_their_2025_to_2028_fit', () => {
   for (const name of ['Titan', 'Titania', 'Triton']) {
-    const error = bearingError(name, '2027-01-01T00:00:00Z');
-    assert.ok(error < 2, `${name}: ${error.toFixed(2)}°`);
+    for (const iso of Object.keys(HORIZONS[name])) {
+      const error = bearingError(name, iso);
+      assert.ok(error < 0.1, `${name} ${iso}: ${error.toFixed(2)}°`);
+    }
   }
 });
 
-test('should_still_show_which_side_the_fitted_moons_are_on_18_months_later', () => {
-  for (const name of ['Titan', 'Titania', 'Triton']) {
-    const error = bearingError(name, '2028-06-01T00:00:00Z');
-    assert.ok(error < 10, `${name}: ${error.toFixed(2)}°`);
+test('should_keep_titan_and_titania_within_half_a_degree_until_2036', () => {
+  for (const name of ['Titan', 'Titania']) {
+    for (const iso of Object.keys(HORIZONS_LONG_TERM[name])) {
+      const error = bearingError(name, iso, HORIZONS_LONG_TERM);
+      assert.ok(error < 0.5, `${name} ${iso}: ${error.toFixed(2)}°`);
+    }
+  }
+});
+
+test('should_keep_triton_within_2_degrees_until_2036_though_its_error_grows', () => {
+  // Triton's tilted, retrograde orbit precesses, which a fixed fit does not follow:
+  // measured 0.0° in 2030, 0.7° in 2032 and 1.4° in 2036.
+  for (const iso of Object.keys(HORIZONS_LONG_TERM.Triton)) {
+    const error = bearingError('Triton', iso, HORIZONS_LONG_TERM);
+    assert.ok(error < 2, `Triton ${iso}: ${error.toFixed(2)}°`);
   }
 });
 

@@ -2,8 +2,9 @@
  * Where the largest real asteroids are, from JPL orbital elements (asteroid-orbits.js).
  *
  * Each orbit is a fixed Kepler ellipse around the sun (two-body motion). That ignores the
- * planets' pull, so positions drift from reality by roughly 0.01 AU a year: well under a
- * pixel on the map for a few years. Refresh the elements with tools/fetch-asteroid-orbits.js.
+ * planets' pull, so positions drift from reality by about 0.005 AU a year (Ceres: 0.014 AU
+ * after three years): under a pixel on the map for a few years. Refresh the elements with
+ * tools/fetch-asteroid-orbits.js.
  *
  * Positions are heliocentric, in AU, in the J2000 ecliptic frame, like planet-positions.js.
  */

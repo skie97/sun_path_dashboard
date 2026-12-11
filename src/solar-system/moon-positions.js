@@ -3,9 +3,10 @@
  * dashboard's moons.py. Offsets are planet-centred, in km, in the J2000 ecliptic frame.
  *
  * The Moon and Jupiter's four large moons come from astronomy-engine. Titan, Titania and
- * Triton use two-harmonic fits to JPL Horizons vectors (2025–2028) from moons.py; they
- * are good to a few degrees of direction near 2027 and drift further from it. The map
- * uses only each moon's direction, so that is enough to show which side it is on.
+ * Triton use two-harmonic fits to JPL Horizons vectors (2025–2028) from moons.py. Measured
+ * against Horizons, their in-plane direction is within 0.1° inside that window; through
+ * 2036 Titan and Titania stay within 0.5° and Triton within 1.4°, growing because its
+ * orbit precesses. The map uses only each moon's direction in the ecliptic plane.
  */
 import * as Astronomy from '../../vendor/astronomy.js';
 import { KM_PER_AU } from './planet-positions.js';
