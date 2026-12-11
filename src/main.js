@@ -7,13 +7,12 @@ import { orientPage } from './shared/svg.js';
 import { formatClock } from './shared/time-zone.js';
 import { renderSunPath } from './sun-path/sun-path-view.js';
 import { renderSolarSystem } from './solar-system/solar-system-view.js';
+import { chooseView } from './dashboard-schedule.js';
 
-// DEBT: 'auto' draws the sun path until dashboard-schedule.js lands (plan step 6).
 const DASHBOARDS = {
   'sun-path': { title: 'Sun Path', render: renderSunPath },
   'solar-system': { title: 'Solar System', render: renderSolarSystem },
 };
-const dashboardFor = config => DASHBOARDS[config.view] || DASHBOARDS['sun-path'];
 
 const stage = document.getElementById('stage');
 const form = document.getElementById('cfg');
@@ -33,7 +32,7 @@ const currentConfig = () => readConfig(new URLSearchParams(location.search), sav
 function render() {
   const config = currentConfig();
   const now = resolveInstant(config, Date.now());
-  const dashboard = dashboardFor(config);
+  const dashboard = DASHBOARDS[chooseView(config, now)];
   const page = orientPage(dashboard.render(config, now), config.rotate);
   stage.setAttribute('font-family', 'Inter, Helvetica, Arial, sans-serif');
   stage.setAttribute('viewBox', page.viewBox);
@@ -51,6 +50,7 @@ function fillForm() {
   field('f-face').value = c.facing;
   field('f-tz').value = c.tz;
   field('f-t').value = c.t;
+  field('f-view').value = c.view;
 }
 function togglePanel() {
   form.classList.toggle('on');
@@ -66,7 +66,8 @@ function store(settings) {
 }
 
 document.addEventListener('keydown', e => {
-  if ((e.key === 's' || e.key === 'S') && !(e.target instanceof HTMLInputElement)) togglePanel();
+  const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
+  if ((e.key === 's' || e.key === 'S') && !typing) togglePanel();
   if (e.key === 'Escape') form.classList.remove('on');
 });
 stage.addEventListener('dblclick', togglePanel);
@@ -77,7 +78,7 @@ form.addEventListener('submit', e => {
     field('f-tz').value = 'Unknown zone';
     return;
   }
-  saved = { lat: field('f-lat').value.trim(), lon: field('f-lon').value.trim(), facing: field('f-face').value.trim(), tz, t: field('f-t').value.trim() };
+  saved = { lat: field('f-lat').value.trim(), lon: field('f-lon').value.trim(), facing: field('f-face').value.trim(), tz, t: field('f-t').value.trim(), view: field('f-view').value };
   store(saved);
   render();
   form.classList.remove('on');

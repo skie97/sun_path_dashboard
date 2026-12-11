@@ -48,6 +48,7 @@ export function readConfig(query, saved) {
   const facing = numberOr(query.get('facing'), numberOr(saved.facing, DEFAULTS.facing));
   const rotate = +query.get('rotate');
   const tz = query.get('tz') || saved.tz || DEFAULTS.tz;
+  const view = query.get('view') || saved.view;
   return {
     lat: numberOr(query.get('lat'), numberOr(saved.lat, DEFAULTS.lat)),
     lon: numberOr(query.get('lon'), numberOr(saved.lon, DEFAULTS.lon)),
@@ -56,7 +57,7 @@ export function readConfig(query, saved) {
     t: query.get('t') || saved.t || '',
     palette: Object.hasOwn(PALETTES, query.get('palette') ?? '') ? query.get('palette') : 'pure',
     rotate: ROTATIONS.includes(rotate) ? rotate : 0,
-    view: VIEWS.includes(query.get('view')) ? query.get('view') : 'auto',
+    view: VIEWS.includes(view) ? view : 'auto',
   };
 }
 

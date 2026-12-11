@@ -47,6 +47,12 @@ test('should_choose_the_view_automatically_unless_one_is_named', () => {
   assert.equal(read('?view=moon').view, 'auto');
 });
 
+test('should_use_a_saved_view_unless_the_url_names_one', () => {
+  assert.equal(read('', { view: 'solar-system' }).view, 'solar-system');
+  assert.equal(read('?view=sun-path', { view: 'solar-system' }).view, 'sun-path');
+  assert.equal(read('', { view: 'moon' }).view, 'auto');
+});
+
 test('should_use_the_clock_when_no_fixed_time_is_set', () => {
   assert.equal(resolveInstant(read(''), 1234567), 1234567);
 });

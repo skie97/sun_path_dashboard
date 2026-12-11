@@ -1,10 +1,14 @@
 # Sun Path Dashboard
 
-A 1200 × 1600 sun-path dashboard for colour E Ink displays such as the Seeed E1004. It is a companion to the [Solar System Dashboard](https://github.com/skie97/solar_system_dashboard) and uses the same six-colour palette and Inter typeface, on a white background.
+A 1200 × 1600 dashboard for colour E Ink displays such as the Seeed E1004. By day it shows a sun-path chart on a white background; at night it shows the solar system on a black background, a browser version of the [Solar System Dashboard](https://github.com/skie97/solar_system_dashboard). Both use the same six-colour palette and Inter typeface.
+
+The page switches by itself: the sun path from civil dawn to civil dusk (while the sun is no more than 6° below the horizon), and the solar system the rest of the time. One URL is enough for a display that cannot change pages by time of day.
 
 The dashboard is a static web page. The display loads `index.html`, and its JavaScript modules in `src/` draw everything in the browser, so no build step, server code, API or credentials are needed.
 
 ## What it shows
+
+### Sun path (day)
 
 The sky chart is a top-down view of the sky. The horizon is the outer ring, the point straight overhead is the centre, and the dotted rings mark 30° and 60° above the horizon. The chart is turned so that the facing direction of the wall (336°, NNW, by default) is at the top. N is marked in red.
 
@@ -24,7 +28,16 @@ Below the chart:
 - **Sun on wall:** how long the sun is above the horizon and in front of the wall today, and the times when that happens. This assumes a flat wall with nothing blocking it. It does not account for nearby buildings, trees or overhangs.
 - **Table:** civil dawn and dusk (sun 6° below the horizon), sunrise, solar noon, sunset, the sun's height at noon, and the compass bearings of sunrise and sunset.
 
-The page redraws itself every minute. On a display that refreshes every 30 minutes, each refresh shows the sun's position at that moment.
+### Solar system (night)
+
+A top-down map of the eight planets around the sun, with ecliptic north up. Distances from the sun use a square-root scale, so the inner planets and Neptune fit on one page. Dotted rings are the planets' orbits.
+
+- **Asteroids:** the 300 largest main-belt asteroids and the 60 largest Jupiter Trojans, drawn at their real positions. The Trojans gather about 60° ahead of and behind Jupiter. Ceres is labelled.
+- **Earth to sun:** Earth's distance from the sun in AU and kilometres.
+- **Nearest planet to Earth:** which planet is closest to Earth now, and how far.
+- **Distance strip:** every planet's distance from the sun in AU.
+
+The page redraws itself every minute, and switches dashboards at dawn and dusk. On a display that refreshes every 30 minutes, each refresh shows that moment.
 
 ## Hosting
 
@@ -57,6 +70,7 @@ https://<owner>.github.io/<repository>/?facing=270&palette=device
 | `facing` | `336` | Direction the wall faces, in degrees clockwise from true north. This direction is drawn at the top of the chart. |
 | `tz` | `Asia/Singapore` | IANA time zone for all times shown. Set this when you change the location. |
 | `t` | current time | Draw a fixed moment instead of the current time, in ISO 8601 format, such as `2026-06-21T08:30`. Without an offset, the time is read in `tz`. |
+| `view` | `auto` | `auto` switches by time of day; `sun-path` or `solar-system` always shows that dashboard. |
 | `palette` | `pure` | Use `device` for the panel's measured colours instead of pure RGB. |
 | `rotate` | `0` | Clockwise rotation in degrees: `0`, `90`, `180` or `270`. At `90` and `270` the layout becomes 1600 × 1200. |
 
