@@ -6,7 +6,7 @@
  *
  * Config: { lat, lon, facing (0–360), tz (IANA name), t (fixed time text or ''),
  *           palette ('pure' | 'device'), rotate (0 | 90 | 180 | 270),
- *           view ('auto' | 'sun-path' | 'solar-system') }
+ *           view ('auto' | 'sun-path' | 'solar-system'), moons (boolean, solar-system moon dots) }
  */
 import { tzOffset } from './shared/time-zone.js';
 import { PALETTES } from './shared/palette.js';
@@ -49,6 +49,8 @@ export function readConfig(query, saved) {
   const rotate = +query.get('rotate');
   const tz = query.get('tz') || saved.tz || DEFAULTS.tz;
   const view = query.get('view') || saved.view;
+  // moons=1 turns the layer on and moons=0 off; saved settings apply when the URL is silent.
+  const moons = query.has('moons') ? query.get('moons') === '1' : saved.moons === true;
   return {
     lat: numberOr(query.get('lat'), numberOr(saved.lat, DEFAULTS.lat)),
     lon: numberOr(query.get('lon'), numberOr(saved.lon, DEFAULTS.lon)),
@@ -58,6 +60,7 @@ export function readConfig(query, saved) {
     palette: Object.hasOwn(PALETTES, query.get('palette') ?? '') ? query.get('palette') : 'pure',
     rotate: ROTATIONS.includes(rotate) ? rotate : 0,
     view: VIEWS.includes(view) ? view : 'auto',
+    moons,
   };
 }
 

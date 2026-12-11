@@ -95,7 +95,7 @@ function rockMarkup({ x, y, size }) {
 export function renderSolarSystem(config, now) {
   const ink = PALETTES[config.palette];
   const { planets, nearestToEarth } = describeSolarSystem(now);
-  const map = layOutMap(now);
+  const map = layOutMap(now, { moons: config.moons });
   const earth = planets.find(p => p.name === 'Earth');
 
   // keep-spaces (styled in index.html) keeps the double spaces Python uses as separators ("TUE  NOV 17").
@@ -125,10 +125,12 @@ export function renderSolarSystem(config, now) {
     svg += `<rect x="${f1(box.left)}" y="${f1(box.top)}" width="${f1(box.right - box.left)}" height="${f1(box.bottom - box.top)}" fill="${ink.bk}"/>`;
     svg += text(at.x, at.y, name, fontSize, ink.wh);
   }
+  for (const { x, y } of map.moons) svg += `<circle cx="${f1(x)}" cy="${f1(y)}" r="5" fill="${ink.bk}"/><circle cx="${f1(x)}" cy="${f1(y)}" r="3" fill="${ink.wh}"/>`;
 
   /* title */
   svg += text(600, 1198, 'Solar System', 111, ink.wh, { a: 'middle' });
-  svg += text(600, 1253, 'Ecliptic north  ·  Square-root distance scale', 26, ink.ye, { w: 500, a: 'middle' });
+  const caption = 'Ecliptic north  ·  Square-root distance scale' + (config.moons ? '  ·  Moon offsets enlarged' : '');
+  svg += text(600, 1253, caption, 26, ink.ye, { w: 500, a: 'middle' });
 
   /* Earth to sun, and the nearest planet to Earth */
   const infoBlock = (x, colour, label, value, detail) =>

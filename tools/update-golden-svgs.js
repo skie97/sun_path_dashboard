@@ -14,6 +14,7 @@ const FIXTURES = [
     initialCases: {
       'python-preview-instant': { search: '?view=solar-system&tz=UTC&t=2026-11-17T16:15Z' },
       'singapore-device-palette': { search: '?view=solar-system&palette=device&t=2030-03-01T21:00' },
+      'moons-on': { search: '?view=solar-system&moons=1&t=2027-01-01T08:00' },
     },
   },
 ];

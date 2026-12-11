@@ -9,6 +9,7 @@
  */
 import { describeSolarSystem, orbitGuide, semiMajorAxis, PLANET_NAMES } from './planet-positions.js';
 import { asteroidPositions } from './asteroid-positions.js';
+import { moonOffsets } from './moon-positions.js';
 
 export const MAP = Object.freeze({
   centreX: 600,
@@ -47,6 +48,49 @@ const LABEL_SEARCH_STEP = 14, LABEL_SEARCH_RANGE = 196;
 const ROCK_LABEL_BUFFER = 10;
 /** Roughly one orbit guide dot every this many pixels of orbit. */
 const ORBIT_DOT_SPACING = 10;
+
+/**
+ * Moon dots sit this far (px) from their planet's centre, far more than to scale
+ * ("Moon offsets enlarged"), ordered outwards like the real moons.
+ */
+const MOON_DOT_DISTANCE = Object.freeze({ Moon: 24, Io: 33, Europa: 44, Ganymede: 55, Callisto: 66, Titan: 39, Titania: 31, Triton: 31 });
+/** A crowded dot moves outwards along its direction in these steps, up to the limit. */
+const MOON_PUSH_STEP = 6, MOON_PUSH_LIMIT = 72;
+/** How close a moon dot may come to the sun's centre, and to another dot. */
+const MOON_SUN_CLEARANCE = 35, MOON_DOT_CLEARANCE = 11;
+/** Half-width of the square kept clear around a moon dot for labels and rocks. */
+const MOON_DOT_FOOTPRINT = 7;
+const MOON_BOUNDS = Object.freeze({ left: 30, right: 1170, top: 75, bottom: 1105 });
+
+/** Distance a label (or moon dot) keeps from a planet's centre. */
+const labelGap = planet => (planet.name === 'Saturn' ? SATURN_LABEL_GAP : planet.radius + 9);
+
+/**
+ * Puts each moon's dot on the line from its planet towards the moon, pushed outwards
+ * if it would land on the sun, another planet or an earlier dot (render_solar.py
+ * place_moons). If no spot is free it stays at its usual distance.
+ */
+function placeMoons(planets, instant) {
+  const dots = [];
+  for (const { name, host, x, y } of moonOffsets(instant)) {
+    const planet = planets.find(p => p.name === host);
+    const angle = Math.atan2(y, x), dx = Math.cos(angle), dy = -Math.sin(angle); // map y points down
+    const obstacles = [
+      { x: MAP.centreX, y: MAP.centreY, clearance: MOON_SUN_CLEARANCE },
+      ...planets.filter(p => p !== planet).map(p => ({ x: p.x, y: p.y, clearance: labelGap(p) })),
+      ...dots.map(d => ({ x: d.x, y: d.y, clearance: MOON_DOT_CLEARANCE })),
+    ];
+    const at = distance => ({ name, x: planet.x + distance * dx, y: planet.y + distance * dy });
+    let dot = at(MOON_DOT_DISTANCE[name]);
+    for (let extra = 0; extra <= MOON_PUSH_LIMIT; extra += MOON_PUSH_STEP) {
+      const candidate = at(MOON_DOT_DISTANCE[name] + extra);
+      const inBounds = candidate.x >= MOON_BOUNDS.left && candidate.x <= MOON_BOUNDS.right && candidate.y >= MOON_BOUNDS.top && candidate.y <= MOON_BOUNDS.bottom;
+      if (inBounds && obstacles.every(o => Math.hypot(candidate.x - o.x, candidate.y - o.y) >= o.clearance)) { dot = candidate; break; }
+    }
+    dots.push(dot);
+  }
+  return dots;
+}
 
 /** Map point for a heliocentric ecliptic (x, y) in AU. */
 export function projectToMap(x, y) {
@@ -96,10 +140,12 @@ function placeLabel({ name, x, y, gap }, fontSize, occupied) {
  *   planets: Array<{name, x, y, radius, clearance}>,
  *   orbitGuides: Array<{name, dots: Array<[number, number]>}>,
  *   labels: Array<{name, box: {left, top, right, bottom}, fontSize, text: {x, y}, leader: {x1, y1, x2, y2} | null}>,
- *   rocks: Array<{name, group: 'belt' | 'trojan', x, y, size}> }}
+ *   rocks: Array<{name, group: 'belt' | 'trojan', x, y, size}>,
+ *   moons: Array<{name, x, y}> }}   empty unless options.moons
  *   All in page pixels. Labels may be fewer than markers if one has no room.
+ * @param {{moons?: boolean}} [options]
  */
-export function layOutMap(instant) {
+export function layOutMap(instant, options = {}) {
   const planets = describeSolarSystem(instant).planets.map(({ name, x, y }) => {
     const point = projectToMap(x, y), radius = PLANET_RADII[name];
     return { name, x: point.x, y: point.y, radius, clearance: name === 'Saturn' ? SATURN_CLEARANCE : radius + 5 };
@@ -113,15 +159,18 @@ export function layOutMap(instant) {
   const asteroids = asteroidPositions(instant).map(({ name, group, x, y, diameter }) => ({ name, group, ...projectToMap(x, y), size: rockSize(diameter) }));
   const ceres = asteroids.find(a => a.name === 'Ceres');
 
-  // Space taken before labels go down: the sun, the planets, and Ceres (always shown).
-  const occupied = [square(MAP.centreX, MAP.centreY, SUN_CLEARANCE), ...planets.map(p => square(p.x, p.y, p.clearance)), square(ceres.x, ceres.y, ceres.size + 3)];
+  const moons = options.moons ? placeMoons(planets, instant) : [];
+
+  // Space that labels and rocks must avoid: the sun, the planets and the moon dots.
+  const markers = [square(MAP.centreX, MAP.centreY, SUN_CLEARANCE), ...planets.map(p => square(p.x, p.y, p.clearance)), ...moons.map(m => square(m.x, m.y, MOON_DOT_FOOTPRINT))];
+  // Labels also avoid Ceres, which is always shown.
+  const occupied = [...markers, square(ceres.x, ceres.y, ceres.size + 3)];
 
   // Planets nearest the sun first: the crowded middle gets first choice of spots.
   const labelOrder = [...planets].sort((a, b) => Math.hypot(a.x - MAP.centreX, a.y - MAP.centreY) - Math.hypot(b.x - MAP.centreX, b.y - MAP.centreY));
   const labels = [];
   for (const planet of labelOrder) {
-    const gap = planet.name === 'Saturn' ? SATURN_LABEL_GAP : planet.radius + 9;
-    const label = placeLabel({ name: planet.name, x: planet.x, y: planet.y, gap }, PLANET_LABEL_SIZE, occupied);
+    const label = placeLabel({ name: planet.name, x: planet.x, y: planet.y, gap: labelGap(planet) }, PLANET_LABEL_SIZE, occupied);
     if (label) { labels.push(label); occupied.push(label.box); }
   }
   const ceresLabel = placeLabel({ name: 'Ceres', x: ceres.x, y: ceres.y, gap: ceres.size + 7 }, CERES_LABEL_SIZE, occupied);
@@ -129,10 +178,10 @@ export function layOutMap(instant) {
 
   // Rocks stay clear of planet labels by a margin; Ceres's own small label only by its box.
   const rockKeepOut = [
-    ...occupied.slice(0, planets.length + 1),
+    ...markers,
     ...labels.map(label => (label.name === 'Ceres' ? label.box : pad(label.box, ROCK_LABEL_BUFFER))),
   ];
   const rocks = asteroids.filter(rock => rock === ceres || !rockKeepOut.some(area => overlaps(square(rock.x, rock.y, rock.size + 1), area)));
 
-  return { planets, orbitGuides, labels, rocks };
+  return { planets, orbitGuides, labels, rocks, moons };
 }

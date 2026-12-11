@@ -20,6 +20,8 @@ html,body{margin:0;height:100%;background:#fff;overflow:hidden}
 #cfg{position:fixed;inset:auto 16px 16px auto;background:#fff;color:#000;font:15px/1.4 Inter,system-ui,sans-serif;padding:16px;border:2px solid #000;display:none;width:300px;z-index:2}
 #cfg.on{display:block}
 #cfg label{display:block;margin:6px 0 2px}
+#cfg label.check{display:flex;gap:8px;align-items:center;margin-top:10px}
+#cfg label.check input{width:auto}
 #cfg input,#cfg select{width:100%;box-sizing:border-box;font:16px Inter,system-ui,sans-serif;padding:6px;background:#fff;color:#000;border:1px solid #000}
 #cfg .row{display:flex;gap:8px;margin-top:12px}
 #cfg button{flex:1;font:600 15px Inter,system-ui,sans-serif;padding:10px;background:#ff0;color:#000;border:0;cursor:pointer}
@@ -38,8 +40,9 @@ html,body{margin:0;height:100%;background:#fff;overflow:hidden}
   <label for="f-tz">Time zone (IANA)</label><input id="f-tz">
   <label for="f-t">Fixed time (optional, ISO 8601)</label><input id="f-t" placeholder="2026-06-21T12:00">
   <label for="f-view">Dashboard</label><select id="f-view"><option value="auto">Automatic: sun path by day, solar system at night</option><option value="sun-path">Sun path</option><option value="solar-system">Solar system</option></select>
+  <label class="check"><input id="f-moons" type="checkbox"> Show moons on the solar system</label>
   <div class="row"><button type="submit">Apply</button><button type="button" class="alt" id="f-reset">Defaults</button><button type="button" class="alt" id="f-close">Close</button></div>
-  <small>Press S or double-click to toggle. URL parameters (lat, lon, facing, tz, t, view, palette, rotate) override these.</small>
+  <small>Press S or double-click to toggle. URL parameters (lat, lon, facing, tz, t, view, moons, palette, rotate) override these.</small>
 </form>
 <script type="module" src="src/main.js"></script>
 </body>

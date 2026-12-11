@@ -68,6 +68,14 @@ test('should_draw_one_rock_per_visible_asteroid_with_a_stipple_fill', () => {
   assert.match(svg, /<pattern id="stipple"/);
 });
 
+test('should_draw_eight_moon_dots_and_say_their_offsets_are_enlarged_when_moons_are_on', () => {
+  const withMoons = draw('?moons=1'), without = draw('');
+  const moonDots = svg => (svg.match(/<circle [^>]*r="3" fill="#ffffff"\/>/g) || []).length;
+  assert.equal(moonDots(withMoons), 8);
+  assert.equal(moonDots(without), 0);
+  assert.ok(texts(withMoons).includes('Ecliptic north  ·  Square-root distance scale  ·  Moon offsets enlarged'));
+});
+
 test('should_only_produce_well_formed_tags', () => {
   const svg = draw('');
   const opened = (svg.match(/<(?!\/)[a-zA-Z][^>]*[^/]>/g) || []).length;

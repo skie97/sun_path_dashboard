@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { layOutMap, projectToMap, MAP } from '../src/solar-system/map-layout.js';
 import { PLANET_NAMES } from '../src/solar-system/planet-positions.js';
+import { moonOffsets } from '../src/solar-system/moon-positions.js';
 
 const PREVIEW_INSTANT = Date.parse('2026-11-17T16:15:00Z');
 // Spread over the years the display will plausibly run, plus the preview date.
@@ -101,3 +102,49 @@ test('should_draw_a_leader_line_only_when_a_label_had_to_move_away_from_its_plan
     assert.ok(x2 >= box.left && x2 <= box.right && y2 >= box.top && y2 <= box.bottom, `${label.name} leader ends on its label`);
   }
 });
+
+// ---------- moons (optional layer) ----------
+test('should_leave_moons_off_unless_asked', () => {
+  assert.deepEqual(layOutMap(PREVIEW_INSTANT).moons, []);
+});
+
+for (const instant of INSTANTS) {
+  const date = new Date(instant).toISOString().slice(0, 10);
+
+  test(`should_put_each_moon_dot_in_the_direction_of_its_moon_on_${date}`, () => {
+    const { moons, planets } = layOutMap(instant, { moons: true });
+    const offsets = moonOffsets(instant);
+    assert.equal(moons.length, offsets.length);
+    for (const offset of offsets) {
+      const dot = moons.find(m => m.name === offset.name), host = planets.find(p => p.name === offset.host);
+      const drawn = Math.atan2(-(dot.y - host.y), dot.x - host.x), actual = Math.atan2(offset.y, offset.x);
+      const error = Math.abs(((drawn - actual) * 180 / Math.PI + 540) % 360 - 180);
+      assert.ok(error < 0.5, `${offset.name} drawn ${error.toFixed(2)}° off its direction`);
+      assert.ok(Math.hypot(dot.x - host.x, dot.y - host.y) >= 24 - 1e-9, `${offset.name} too close to ${offset.host}`);
+    }
+  });
+
+  test(`should_keep_moon_dots_clear_of_the_sun_other_planets_and_each_other_on_${date}`, () => {
+    const { moons, planets } = layOutMap(instant, { moons: true });
+    const hosts = Object.fromEntries(moonOffsets(instant).map(m => [m.name, m.host]));
+    moons.forEach((dot, i) => {
+      assert.ok(Math.hypot(dot.x - MAP.centreX, dot.y - MAP.centreY) >= 35, `${dot.name} on the sun`);
+      for (const planet of planets.filter(p => p.name !== hosts[dot.name])) {
+        const clearance = planet.name === 'Saturn' ? 32 : planet.radius + 9;
+        assert.ok(Math.hypot(dot.x - planet.x, dot.y - planet.y) >= clearance, `${dot.name} on ${planet.name}`);
+      }
+      for (const other of moons.slice(0, i)) assert.ok(Math.hypot(dot.x - other.x, dot.y - other.y) >= 11, `${dot.name} on ${other.name}`);
+    });
+  });
+
+  test(`should_keep_labels_and_rocks_off_moon_dots_on_${date}`, () => {
+    const { moons, labels, rocks } = layOutMap(instant, { moons: true });
+    for (const dot of moons) {
+      const area = square(dot.x, dot.y, 7);
+      for (const { name, box } of labels) assert.ok(!overlaps(box, area), `${name} label covers ${dot.name}`);
+      for (const rock of rocks.filter(r => r.name !== 'Ceres')) {
+        assert.ok(!overlaps(square(rock.x, rock.y, rock.size + 1), area), `${rock.name} under ${dot.name}`);
+      }
+    }
+  });
+}

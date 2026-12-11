@@ -36,6 +36,7 @@ A top-down map of the eight planets around the sun, with ecliptic north up. Dist
 - **Earth to sun:** Earth's distance from the sun in AU and kilometres.
 - **Nearest planet to Earth:** which planet is closest to Earth now, and how far.
 - **Distance strip:** every planet's distance from the sun in AU.
+- **Moons (optional, `moons=1`):** white dots for the Moon, Io, Europa, Ganymede, Callisto, Titan, Titania and Triton, set a fixed distance from their planet in the direction the moon really is. The distances are enlarged so the dots are visible. Titan, Titania and Triton use fitted formulas that are most accurate around 2027 and drift by a few degrees a year after that.
 
 The page redraws itself every minute, and switches dashboards at dawn and dusk. On a display that refreshes every 30 minutes, each refresh shows that moment.
 
@@ -71,6 +72,7 @@ https://<owner>.github.io/<repository>/?facing=270&palette=device
 | `tz` | `Asia/Singapore` | IANA time zone for all times shown. Set this when you change the location. |
 | `t` | current time | Draw a fixed moment instead of the current time, in ISO 8601 format, such as `2026-06-21T08:30`. Without an offset, the time is read in `tz`. |
 | `view` | `auto` | `auto` switches by time of day; `sun-path` or `solar-system` always shows that dashboard. |
+| `moons` | `0` | `1` shows the moon dots on the solar-system map. |
 | `palette` | `pure` | Use `device` for the panel's measured colours instead of pure RGB. |
 | `rotate` | `0` | Clockwise rotation in degrees: `0`, `90`, `180` or `270`. At `90` and `270` the layout becomes 1600 × 1200. |
 

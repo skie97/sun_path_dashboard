@@ -51,6 +51,7 @@ function fillForm() {
   field('f-tz').value = c.tz;
   field('f-t').value = c.t;
   field('f-view').value = c.view;
+  field('f-moons').checked = c.moons;
 }
 function togglePanel() {
   form.classList.toggle('on');
@@ -78,7 +79,7 @@ form.addEventListener('submit', e => {
     field('f-tz').value = 'Unknown zone';
     return;
   }
-  saved = { lat: field('f-lat').value.trim(), lon: field('f-lon').value.trim(), facing: field('f-face').value.trim(), tz, t: field('f-t').value.trim(), view: field('f-view').value };
+  saved = { lat: field('f-lat').value.trim(), lon: field('f-lon').value.trim(), facing: field('f-face').value.trim(), tz, t: field('f-t').value.trim(), view: field('f-view').value, moons: field('f-moons').checked };
   store(saved);
   render();
   form.classList.remove('on');

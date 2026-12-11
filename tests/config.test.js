@@ -5,7 +5,7 @@ import { readConfig, resolveInstant, DEFAULTS } from '../src/config.js';
 const read = (search, saved = {}) => readConfig(new URLSearchParams(search), saved);
 
 test('should_use_defaults_when_nothing_is_set', () => {
-  assert.deepEqual(read(''), { ...DEFAULTS, palette: 'pure', rotate: 0, view: 'auto' });
+  assert.deepEqual(read(''), { ...DEFAULTS, palette: 'pure', rotate: 0, view: 'auto', moons: false });
 });
 
 test('should_prefer_url_parameters_over_saved_settings', () => {
@@ -68,4 +68,12 @@ test('should_respect_an_explicit_offset_in_a_fixed_time', () => {
 
 test('should_use_the_clock_when_the_fixed_time_is_unreadable', () => {
   assert.equal(resolveInstant(read('?t=yesterday'), 42), 42);
+});
+
+test('should_show_moons_only_when_switched_on', () => {
+  assert.equal(read('').moons, false);
+  assert.equal(read('?moons=1').moons, true);
+  assert.equal(read('?moons=yes').moons, false);
+  assert.equal(read('', { moons: true }).moons, true);
+  assert.equal(read('?moons=0', { moons: true }).moons, false);
 });
