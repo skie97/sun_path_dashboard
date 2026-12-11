@@ -68,4 +68,4 @@ In a regular browser, press **S** or double-click the page to open a settings pa
 
 ## How it works
 
-The sun's position is calculated in the page with the [NOAA solar position equations](https://gml.noaa.gov/grad/solcalc/calcdetails.html), including the equation of time and an approximate correction for atmospheric refraction. Sunrise and sunset are taken where the sun's centre is 0.833° below the horizon, and civil dawn and dusk at 6° below. Times are found by stepping through the local day minute by minute, so they are accurate to about a minute.
+The sun's position is calculated in the page with [astronomy-engine](https://github.com/cosinekitty/astronomy), including atmospheric refraction while the sun is above the horizon. Sunrise and sunset are the moments the top of the sun touches the horizon (its centre 0.833° below the horizon, without refraction). Civil dawn and dusk are when the centre is 6° below. These times are found exactly by searching. Daylight and "sun on wall" durations are counted minute by minute, so they are accurate to about a minute.

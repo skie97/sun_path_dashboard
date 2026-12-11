@@ -6,17 +6,21 @@
 import { PALETTES } from '../shared/palette.js';
 import { text, seededRandom } from '../shared/svg.js';
 import { localDate, pad2, formatClock, formatDuration } from '../shared/time-zone.js';
-import { sunAt, altitudeAzimuth, refract, D2R } from './solar-position.js';
-import { describeSunDay, isInFrontOfWall, HORIZON_ALTITUDE } from './sun-day.js';
+import { sunPosition, idealisedSunPosition, DEGREES } from './sun-position.js';
+import { describeSunDay, isInFrontOfWall, isSunUp } from './sun-day.js';
 
 const COMPASS_POINTS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
-const compassPoint = az => COMPASS_POINTS[Math.round((((az % 360) + 360) % 360) / 22.5) % 16];
+const compassPoint = azimuth => COMPASS_POINTS[Math.round((((azimuth % 360) + 360) % 360) / 22.5) % 16];
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
-/** Solstice declination used for the reference tracks. */
+/** Solstice declination used for the idealised reference tracks. */
 const SOLSTICE_DECLINATION = 23.44;
+const HOUR = 3600000, MINUTE = 60000;
+
+/* Chart geometry: the horizon circle. */
+const CENTRE_X = 600, CENTRE_Y = 590, HORIZON_RADIUS = 450;
 
 /**
  * @param {import('../config.js').Config} config
@@ -24,160 +28,171 @@ const SOLSTICE_DECLINATION = 23.44;
  * @returns {string} SVG markup for a 1200 × 1600 page
  */
 export function renderSunPath(config, now) {
-  // DEBT: short names (c, P, S, o, proj…) kept from the original single-file page so this move
-  // stayed byte-identical; rename them when step 2 replaces the sun maths.
-  const c = config;
-  const base = PALETTES[c.palette], P = { ...base, bk: base.wh, wh: base.bk };
-  const day = describeSunDay(c, now);
-  const { dayStart: day0, dayMinutes: dayLen, samples: S, sunrise: rise, sunset: set, noonIndex: ni } = day;
-  const CX = 600, CY = 590, R = 450;
-  const proj = (alt, az) => {
-    const r = (90 - Math.max(alt, 0)) / 90 * R, th = (az - c.facing) * D2R;
-    return [CX + r * Math.sin(th), CY - r * Math.cos(th)];
-  };
-  const cur = sunAt(now, c.lat, c.lon);
-  const sunIsUp = cur.app > HORIZON_ALTITUDE;
+  const { facing, tz } = config;
+  const base = PALETTES[config.palette];
+  const ink = { ...base, bk: base.wh, wh: base.bk }; // white ground: swap black and white
+  const day = describeSunDay(config, now);
+  const { dayStart, dayMinutes, samples, sunrise, sunset } = day;
+  const sunNow = sunPosition(config, now);
+  const sunIsUp = isSunUp(sunNow);
 
-  let o = '';
-  o += `<rect width="1200" height="1600" fill="${P.bk}"/>`;
-  o += `<defs><clipPath id="dial"><circle cx="${CX}" cy="${CY}" r="${R}"/></clipPath></defs>`;
+  /** Sky position to chart point: the zenith at the centre, the horizon on the circle. */
+  const toChart = (altitude, azimuth) => {
+    const radius = (90 - Math.max(altitude, 0)) / 90 * HORIZON_RADIUS, angle = (azimuth - facing) * DEGREES;
+    return [CENTRE_X + radius * Math.sin(angle), CENTRE_Y - radius * Math.cos(angle)];
+  };
+  const clock = instant => formatClock(instant, tz);
+
+  let svg = '';
+  svg += `<rect width="1200" height="1600" fill="${ink.bk}"/>`;
+  svg += `<defs><clipPath id="dial"><circle cx="${CENTRE_X}" cy="${CENTRE_Y}" r="${HORIZON_RADIUS}"/></clipPath></defs>`;
 
   /* stars */
-  const rnd = seededRandom(20261210);
+  const random = seededRandom(20261210);
   for (let k = 0; k < 140; k++) {
-    const x = 30 + rnd() * 1140, y = 90 + rnd() * 1000;
-    if (Math.hypot(x - CX, y - CY) < R + 75) continue;
-    const pick = rnd(), col = pick < 0.7 ? P.wh : pick < 0.85 ? P.rd : P.bl;
-    o += `<rect x="${x.toFixed(0)}" y="${y.toFixed(0)}" width="${rnd() < 0.8 ? 2 : 3}" height="${rnd() < 0.8 ? 2 : 3}" fill="${col}"/>`;
+    const x = 30 + random() * 1140, y = 90 + random() * 1000;
+    if (Math.hypot(x - CENTRE_X, y - CENTRE_Y) < HORIZON_RADIUS + 75) continue;
+    const pick = random(), colour = pick < 0.7 ? ink.wh : pick < 0.85 ? ink.rd : ink.bl;
+    svg += `<rect x="${x.toFixed(0)}" y="${y.toFixed(0)}" width="${random() < 0.8 ? 2 : 3}" height="${random() < 0.8 ? 2 : 3}" fill="${colour}"/>`;
   }
-  const sparkle = (x, y, s, col) => `<path d="M${x} ${y - s}Q${x + s * 0.12} ${y - s * 0.12} ${x + s} ${y}Q${x + s * 0.12} ${y + s * 0.12} ${x} ${y + s}Q${x - s * 0.12} ${y + s * 0.12} ${x - s} ${y}Q${x - s * 0.12} ${y - s * 0.12} ${x} ${y - s}Z" fill="${col}"/>`;
-  o += sparkle(110, 170, 18, P.rd) + sparkle(1100, 210, 16, P.bl) + sparkle(105, 1010, 16, P.bl) + sparkle(1095, 1020, 18, P.rd);
-
-  const [bx1, by1] = proj(0, c.facing - 90), [bx2, by2] = proj(0, c.facing + 90);
+  const sparkle = (x, y, s, colour) => `<path d="M${x} ${y - s}Q${x + s * 0.12} ${y - s * 0.12} ${x + s} ${y}Q${x + s * 0.12} ${y + s * 0.12} ${x} ${y + s}Q${x - s * 0.12} ${y + s * 0.12} ${x - s} ${y}Q${x - s * 0.12} ${y - s * 0.12} ${x} ${y - s}Z" fill="${colour}"/>`;
+  svg += sparkle(110, 170, 18, ink.rd) + sparkle(1100, 210, 16, ink.bl) + sparkle(105, 1010, 16, ink.bl) + sparkle(1095, 1020, 18, ink.rd);
 
   /* altitude rings */
-  for (const a of [30, 60]) o += `<circle cx="${CX}" cy="${CY}" r="${(90 - a) / 90 * R}" fill="none" stroke="${P.wh}" stroke-width="3" stroke-linecap="round" stroke-dasharray="0 11"/>`;
-  o += `<circle cx="${CX}" cy="${CY}" r="${R}" fill="none" stroke="${P.wh}" stroke-width="3"/>`;
-  for (const a of [30, 60]) { const r = (90 - a) / 90 * R; o += text(CX + 8, CY - r + 26, a + '°', 20, P.wh, { w: 500 }); }
-  o += `<path d="M${CX - 9} ${CY}H${CX + 9}M${CX} ${CY - 9}V${CY + 9}" stroke="${P.wh}" stroke-width="2"/>`;
+  for (const altitude of [30, 60]) svg += `<circle cx="${CENTRE_X}" cy="${CENTRE_Y}" r="${(90 - altitude) / 90 * HORIZON_RADIUS}" fill="none" stroke="${ink.wh}" stroke-width="3" stroke-linecap="round" stroke-dasharray="0 11"/>`;
+  svg += `<circle cx="${CENTRE_X}" cy="${CENTRE_Y}" r="${HORIZON_RADIUS}" fill="none" stroke="${ink.wh}" stroke-width="3"/>`;
+  for (const altitude of [30, 60]) svg += text(CENTRE_X + 8, CENTRE_Y - (90 - altitude) / 90 * HORIZON_RADIUS + 26, altitude + '°', 20, ink.wh, { w: 500 });
+  svg += `<path d="M${CENTRE_X - 9} ${CENTRE_Y}H${CENTRE_X + 9}M${CENTRE_X} ${CENTRE_Y - 9}V${CENTRE_Y + 9}" stroke="${ink.wh}" stroke-width="2"/>`;
 
   /* compass ticks and labels */
-  for (let az = 0; az < 360; az += 5) {
-    const th = (az - c.facing) * D2R, len = az % 45 === 0 ? 18 : az % 15 === 0 ? 11 : 6;
-    const sx = Math.sin(th), sy = -Math.cos(th);
-    o += `<line x1="${(CX + sx * R).toFixed(1)}" y1="${(CY + sy * R).toFixed(1)}" x2="${(CX + sx * (R + len)).toFixed(1)}" y2="${(CY + sy * (R + len)).toFixed(1)}" stroke="${P.wh}" stroke-width="${az % 45 === 0 ? 3 : 2}"/>`;
+  for (let azimuth = 0; azimuth < 360; azimuth += 5) {
+    const angle = (azimuth - facing) * DEGREES, length = azimuth % 45 === 0 ? 18 : azimuth % 15 === 0 ? 11 : 6;
+    const dx = Math.sin(angle), dy = -Math.cos(angle);
+    svg += `<line x1="${(CENTRE_X + dx * HORIZON_RADIUS).toFixed(1)}" y1="${(CENTRE_Y + dy * HORIZON_RADIUS).toFixed(1)}" x2="${(CENTRE_X + dx * (HORIZON_RADIUS + length)).toFixed(1)}" y2="${(CENTRE_Y + dy * (HORIZON_RADIUS + length)).toFixed(1)}" stroke="${ink.wh}" stroke-width="${azimuth % 45 === 0 ? 3 : 2}"/>`;
   }
-  ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].forEach((lab, k) => {
-    const th = (k * 45 - c.facing) * D2R, rr = R + 44;
-    if (Math.abs(Math.sin(th)) < 0.2 && Math.cos(th) > 0) return; // keep the top clear for the facing label
-    o += text(CX + Math.sin(th) * rr, CY - Math.cos(th) * rr, lab, 28, lab === 'N' ? P.rd : P.wh, { w: 700, a: 'middle', db: 'central' });
+  ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].forEach((label, k) => {
+    const angle = (k * 45 - facing) * DEGREES, radius = HORIZON_RADIUS + 44;
+    if (Math.abs(Math.sin(angle)) < 0.2 && Math.cos(angle) > 0) return; // keep the top clear for the facing label
+    svg += text(CENTRE_X + Math.sin(angle) * radius, CENTRE_Y - Math.cos(angle) * radius, label, 28, label === 'N' ? ink.rd : ink.wh, { w: 700, a: 'middle', db: 'central' });
   });
 
   /* wall line, front arc and facing marker */
-  o += `<line x1="${bx1}" y1="${by1}" x2="${bx2}" y2="${by2}" stroke="${P.gr}" stroke-width="4" stroke-dasharray="14 8"/>`;
-  const Ra = R + 26;
-  o += `<path d="M${CX - Ra} ${CY}A${Ra} ${Ra} 0 0 1 ${CX + Ra} ${CY}" fill="none" stroke="${P.gr}" stroke-width="6"/>`;
-  o += `<path d="M${CX} ${CY - R - 34}l-14 -18h28z" fill="${P.gr}"/>`;
-  o += text(CX, CY - R - 64, `FACING ${Math.round(c.facing)}° ${compassPoint(c.facing)}`, 24, P.wh, { w: 700, a: 'middle', ls: 3 });
+  const [wallX1, wallY1] = toChart(0, facing - 90), [wallX2, wallY2] = toChart(0, facing + 90);
+  svg += `<line x1="${wallX1}" y1="${wallY1}" x2="${wallX2}" y2="${wallY2}" stroke="${ink.gr}" stroke-width="4" stroke-dasharray="14 8"/>`;
+  const arcRadius = HORIZON_RADIUS + 26;
+  svg += `<path d="M${CENTRE_X - arcRadius} ${CENTRE_Y}A${arcRadius} ${arcRadius} 0 0 1 ${CENTRE_X + arcRadius} ${CENTRE_Y}" fill="none" stroke="${ink.gr}" stroke-width="6"/>`;
+  svg += `<path d="M${CENTRE_X} ${CENTRE_Y - HORIZON_RADIUS - 34}l-14 -18h28z" fill="${ink.gr}"/>`;
+  svg += text(CENTRE_X, CENTRE_Y - HORIZON_RADIUS - 64, `FACING ${Math.round(facing)}° ${compassPoint(facing)}`, 24, ink.wh, { w: 700, a: 'middle', ls: 3 });
+
+  /** Path through sky positions, lifting the pen while the sun is below the horizon. */
+  const skyPath = positions => {
+    let d = '', penDown = false;
+    for (const { altitude, azimuth } of positions) {
+      if (altitude >= 0) {
+        const [x, y] = toChart(altitude, azimuth);
+        d += (penDown ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+        penDown = true;
+      } else penDown = false;
+    }
+    return d;
+  };
 
   /* reference tracks: June solstice, equinox, December solstice */
-  const track = (decl, col, width, dash) => {
-    let d = '', pen = false;
-    for (let H = -180; H <= 180; H += 1) {
-      const g = altitudeAzimuth(c.lat, decl, H), a = refract(g.alt);
-      if (a >= 0) { const [x, y] = proj(a, g.az); d += (pen ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1); pen = true; } else pen = false;
-    }
-    return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+  const referenceTrack = (declination, colour, width, dash) => {
+    const positions = [];
+    for (let hourAngle = -180; hourAngle <= 180; hourAngle += 1) positions.push(idealisedSunPosition(config.lat, declination, hourAngle));
+    return `<path d="${skyPath(positions)}" fill="none" stroke="${colour}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${dash}"/>`;
   };
-  o += track(SOLSTICE_DECLINATION, P.rd, 5, '0 12') + track(0, P.wh, 3, '0 10') + track(-SOLSTICE_DECLINATION, P.bl, 5, '0 12');
+  svg += referenceTrack(SOLSTICE_DECLINATION, ink.rd, 5, '0 12') + referenceTrack(0, ink.wh, 3, '0 10') + referenceTrack(-SOLSTICE_DECLINATION, ink.bl, 5, '0 12');
 
-  /* today's track */
-  let d = '', pen = false;
-  for (let i = 0; i <= dayLen; i += 2) {
-    const s = S[i];
-    if (s.app >= 0) { const [x, y] = proj(s.app, s.az); d += (pen ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1); pen = true; } else pen = false;
-  }
-  o += `<path d="${d}" fill="none" stroke="${P.wh}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>`;
-  o += `<path d="${d}" fill="none" stroke="${P.ye}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`;
+  /* today's track, every two minutes */
+  const todayPath = skyPath(samples.filter((_, i) => i % 2 === 0));
+  svg += `<path d="${todayPath}" fill="none" stroke="${ink.wh}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>`;
+  svg += `<path d="${todayPath}" fill="none" stroke="${ink.ye}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`;
 
   /* hour marks on today's track, labelled on the side away from the noon point */
-  const [qx, qy] = proj(day.noonAltitude, S[ni].az);
-  const away = Math.hypot(qx - CX, qy - CY) > 40;
-  const curXY = sunIsUp ? proj(cur.app, cur.az) : [-999, -999];
-  const firstHour = Math.ceil((day0 + 1) / 3600000) * 3600000;
-  for (let t = firstHour - 3600000 * 2; t < day0 + dayLen * 60000; t += 3600000) {
-    const i = Math.round((t - day0) / 60000);
-    if (i < 3 || i > dayLen - 3 || S[i].app < 1.5) continue;
-    const [x, y] = proj(S[i].app, S[i].az);
-    const [xa, ya] = proj(Math.max(S[i - 3].app, 0), S[i - 3].az), [xb, yb] = proj(Math.max(S[i + 3].app, 0), S[i + 3].az);
-    let tx = xb - xa, ty = yb - ya; const L = Math.hypot(tx, ty) || 1; tx /= L; ty /= L;
-    let nx = -ty, ny = tx;
-    if (away ? (nx * (qx - CX) + ny * (qy - CY)) < 0 : nx < 0) { nx = -nx; ny = -ny; }
-    o += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="8" fill="${P.ye}" stroke="${P.wh}" stroke-width="2.5"/>`;
-    if (Math.hypot(x + nx * 30 - curXY[0], y + ny * 30 - curXY[1]) > 48) o += text(x + nx * 30, y + ny * 30, formatClock(t, c.tz).slice(0, 2), 22, P.wh, { w: 600, a: 'middle', db: 'central' });
+  const [noonX, noonY] = toChart(day.noonAltitude, day.noonAzimuth);
+  const noonIsOffCentre = Math.hypot(noonX - CENTRE_X, noonY - CENTRE_Y) > 40;
+  const sunNowPoint = sunIsUp ? toChart(sunNow.altitude, sunNow.azimuth) : [-999, -999];
+  const firstHour = Math.ceil((dayStart + 1) / HOUR) * HOUR;
+  for (let hour = firstHour - 2 * HOUR; hour < dayStart + dayMinutes * MINUTE; hour += HOUR) {
+    const i = Math.round((hour - dayStart) / MINUTE);
+    if (i < 3 || i > dayMinutes - 3 || samples[i].altitude < 1.5) continue;
+    const [x, y] = toChart(samples[i].altitude, samples[i].azimuth);
+    // Label offset: perpendicular to the track, from the points 3 minutes either side.
+    const [beforeX, beforeY] = toChart(Math.max(samples[i - 3].altitude, 0), samples[i - 3].azimuth);
+    const [afterX, afterY] = toChart(Math.max(samples[i + 3].altitude, 0), samples[i + 3].azimuth);
+    const length = Math.hypot(afterX - beforeX, afterY - beforeY) || 1;
+    let normalX = -(afterY - beforeY) / length, normalY = (afterX - beforeX) / length;
+    if (noonIsOffCentre ? (normalX * (noonX - CENTRE_X) + normalY * (noonY - CENTRE_Y)) < 0 : normalX < 0) { normalX = -normalX; normalY = -normalY; }
+    svg += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="8" fill="${ink.ye}" stroke="${ink.wh}" stroke-width="2.5"/>`;
+    const labelX = x + normalX * 30, labelY = y + normalY * 30;
+    if (Math.hypot(labelX - sunNowPoint[0], labelY - sunNowPoint[1]) > 48) svg += text(labelX, labelY, clock(hour).slice(0, 2), 22, ink.wh, { w: 600, a: 'middle', db: 'central' });
   }
 
   /* the sun now */
   if (sunIsUp) {
-    const [x, y] = proj(cur.app, cur.az);
-    o += `<line x1="${CX}" y1="${CY}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${P.ye}" stroke-width="2" stroke-dasharray="2 6"/>`;
-    o += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="35" fill="${P.wh}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="31" fill="${P.bk}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="27" fill="${P.ye}" stroke="${P.wh}" stroke-width="2"/>`;
-    o += text(x, y + 1, 'NOW', 15, P.wh, { w: 700, a: 'middle', db: 'central' });
+    const [x, y] = sunNowPoint.map(v => v.toFixed(1));
+    svg += `<line x1="${CENTRE_X}" y1="${CENTRE_Y}" x2="${x}" y2="${y}" stroke="${ink.ye}" stroke-width="2" stroke-dasharray="2 6"/>`;
+    svg += `<circle cx="${x}" cy="${y}" r="35" fill="${ink.wh}"/><circle cx="${x}" cy="${y}" r="31" fill="${ink.bk}"/><circle cx="${x}" cy="${y}" r="27" fill="${ink.ye}" stroke="${ink.wh}" stroke-width="2"/>`;
+    svg += text(sunNowPoint[0], sunNowPoint[1] + 1, 'NOW', 15, ink.wh, { w: 700, a: 'middle', db: 'central' });
   }
 
   /* header */
-  const lnow = localDate(now, c.tz);
-  o += `<rect x="60" y="43" width="18" height="7" fill="${P.ye}" stroke="${P.wh}" stroke-width="1"/>`;
-  o += text(94, 63, 'SUN PATH', 25, P.wh, { w: 600, ls: 6 });
-  o += text(1140, 63, `${WEEKDAYS[lnow.getUTCDay()]}  ${MONTHS[lnow.getUTCMonth()]} ${lnow.getUTCDate()}, ${lnow.getUTCFullYear()}  ·  ${pad2(lnow.getUTCHours())}:${pad2(lnow.getUTCMinutes())}`, 25, P.bl, { w: 700, a: 'end', ls: 3 });
+  const local = localDate(now, tz);
+  svg += `<rect x="60" y="43" width="18" height="7" fill="${ink.ye}" stroke="${ink.wh}" stroke-width="1"/>`;
+  svg += text(94, 63, 'SUN PATH', 25, ink.wh, { w: 600, ls: 6 });
+  svg += text(1140, 63, `${WEEKDAYS[local.getUTCDay()]}  ${MONTHS[local.getUTCMonth()]} ${local.getUTCDate()}, ${local.getUTCFullYear()}  ·  ${pad2(local.getUTCHours())}:${pad2(local.getUTCMinutes())}`, 25, ink.bl, { w: 700, a: 'end', ls: 3 });
 
   /* title */
-  o += text(600, 1188, 'Sun Path', 112, P.wh, { w: 700, a: 'middle', ls: -2 });
-  const latS = Math.abs(c.lat).toFixed(4) + '° ' + (c.lat >= 0 ? 'N' : 'S'), lonS = Math.abs(c.lon).toFixed(4) + '° ' + (c.lon >= 0 ? 'E' : 'W');
-  o += text(600, 1234, `${latS}  ·  ${lonS}  ·  Sun declination ${S[ni].decl.toFixed(1)}°`, 27, P.bl, { w: 500, a: 'middle' });
+  svg += text(600, 1188, 'Sun Path', 112, ink.wh, { w: 700, a: 'middle', ls: -2 });
+  const latitude = Math.abs(config.lat).toFixed(4) + '° ' + (config.lat >= 0 ? 'N' : 'S');
+  const longitude = Math.abs(config.lon).toFixed(4) + '° ' + (config.lon >= 0 ? 'E' : 'W');
+  svg += text(600, 1234, `${latitude}  ·  ${longitude}  ·  Sun declination ${day.noonDeclination.toFixed(1)}°`, 27, ink.bl, { w: 500, a: 'middle' });
 
   /* legend */
-  const legend = [['Today', P.ye, 7, ''], ['June solstice', P.rd, 5, '0 12'], ['Equinox', P.wh, 3, '0 10'], ['Dec solstice', P.bl, 5, '0 12']];
-  const widths = legend.map(l => 52 + l[0].length * 11.2 + 28);
-  let lx = 600 - (widths.reduce((a, b) => a + b, 0) - 28) / 2;
-  legend.forEach((l, k) => {
-    if (l[1] === P.ye) o += `<line x1="${lx + 4}" y1="1268" x2="${lx + 40}" y2="1268" stroke="${P.wh}" stroke-width="11" stroke-linecap="round"/>`;
-    if (l[1]) o += `<line x1="${lx + 4}" y1="1268" x2="${lx + 40}" y2="1268" stroke="${l[1]}" stroke-width="${l[2]}" stroke-linecap="round"${l[3] ? ` stroke-dasharray="${l[3]}"` : ''}/>`;
-    o += text(lx + 52, 1275, l[0], 20, P.wh, { w: 500 });
-    lx += widths[k];
+  const legend = [['Today', ink.ye, 7, ''], ['June solstice', ink.rd, 5, '0 12'], ['Equinox', ink.wh, 3, '0 10'], ['Dec solstice', ink.bl, 5, '0 12']];
+  const widths = legend.map(([label]) => 52 + label.length * 11.2 + 28); // approximate Inter 20 px advance
+  let legendX = 600 - (widths.reduce((a, b) => a + b, 0) - 28) / 2;
+  legend.forEach(([label, colour, width, dash], k) => {
+    if (colour === ink.ye) svg += `<line x1="${legendX + 4}" y1="1268" x2="${legendX + 40}" y2="1268" stroke="${ink.wh}" stroke-width="11" stroke-linecap="round"/>`;
+    svg += `<line x1="${legendX + 4}" y1="1268" x2="${legendX + 40}" y2="1268" stroke="${colour}" stroke-width="${width}" stroke-linecap="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+    svg += text(legendX + 52, 1275, label, 20, ink.wh, { w: 500 });
+    legendX += widths[k];
   });
 
   /* stat blocks */
-  const block = (x, col, label, big, sub) =>
-    `<rect x="${x}" y="1300" width="7" height="118" fill="${col}"/>` + text(x + 28, 1330, label, 21, P.wh, { w: 600, ls: 4 }) + text(x + 28, 1385, big, 50, P.wh, { w: 700 }) + text(x + 28, 1414, sub, 22, P.wh, { w: 400 });
-  let nowBig, nowSub;
+  const statBlock = (x, colour, label, value, detail) =>
+    `<rect x="${x}" y="1300" width="7" height="118" fill="${colour}"/>` + text(x + 28, 1330, label, 21, ink.wh, { w: 600, ls: 4 }) + text(x + 28, 1385, value, 50, ink.wh, { w: 700 }) + text(x + 28, 1414, detail, 22, ink.wh, { w: 400 });
+  let sunNowValue, sunNowDetail;
   if (sunIsUp) {
-    nowBig = Math.max(cur.app, 0).toFixed(1) + '° up';
-    nowSub = `${Math.round(cur.az)}° ${compassPoint(cur.az)} · ${isInFrontOfWall(cur.az, c.facing) ? 'on the wall' : 'behind the wall'}`;
+    sunNowValue = Math.max(sunNow.altitude, 0).toFixed(1) + '° up';
+    sunNowDetail = `${Math.round(sunNow.azimuth)}° ${compassPoint(sunNow.azimuth)} · ${isInFrontOfWall(sunNow.azimuth, facing) ? 'on the wall' : 'behind the wall'}`;
   } else {
-    nowBig = 'Set';
-    nowSub = now < (rise || 0) ? `rises at ${formatClock(rise, c.tz)}` : `rose ${formatClock(rise, c.tz)} · set ${formatClock(set, c.tz)}`;
+    sunNowValue = 'Set';
+    sunNowDetail = now < (sunrise || 0) ? `rises at ${clock(sunrise)}` : `rose ${clock(sunrise)} · set ${clock(sunset)}`;
   }
-  const windows = day.wallWindows.map(r => `${formatClock(day0 + r[0] * 60000, c.tz)}–${formatClock(day0 + r[1] * 60000, c.tz)}`);
-  const wallSub = windows.length === 0 ? 'no direct sun today' : windows.length <= 2 ? windows.join(', ') : `${windows.length} windows today`;
-  o += block(60, P.ye, 'SUN NOW', nowBig, nowSub);
-  o += block(420, P.bl, 'DAYLIGHT', formatDuration(day.daylightMinutes), `${formatClock(rise, c.tz)} → ${formatClock(set, c.tz)}`);
-  o += block(780, P.gr, 'SUN ON WALL', formatDuration(day.wallMinutes), wallSub);
+  const windows = day.wallWindows.map(([start, end]) => `${clock(dayStart + start * MINUTE)}–${clock(dayStart + end * MINUTE)}`);
+  const wallDetail = windows.length === 0 ? 'no direct sun today' : windows.length <= 2 ? windows.join(', ') : `${windows.length} windows today`;
+  svg += statBlock(60, ink.ye, 'SUN NOW', sunNowValue, sunNowDetail);
+  svg += statBlock(420, ink.bl, 'DAYLIGHT', formatDuration(day.daylightMinutes), `${clock(sunrise)} → ${clock(sunset)}`);
+  svg += statBlock(780, ink.gr, 'SUN ON WALL', formatDuration(day.wallMinutes), wallDetail);
 
   /* table */
-  o += `<rect x="60" y="1443" width="1080" height="2" fill="${P.bl}"/>`;
-  o += text(600, 1478, 'TODAY  /  LOCAL TIME AND BEARINGS', 21, P.wh, { w: 500, a: 'middle', ls: 5 });
+  svg += `<rect x="60" y="1443" width="1080" height="2" fill="${ink.bl}"/>`;
+  svg += text(600, 1478, 'TODAY  /  LOCAL TIME AND BEARINGS', 21, ink.wh, { w: 500, a: 'middle', ls: 5 });
+  const bearing = azimuth => (azimuth == null ? '—' : Math.round(azimuth) + '°');
   const columns = [
-    ['Dawn', formatClock(day.dawn, c.tz), P.bl], ['Sunrise', formatClock(rise, c.tz), P.ye], ['Solar noon', formatClock(day.noon, c.tz), P.wh], ['Sunset', formatClock(set, c.tz), P.rd],
-    ['Dusk', formatClock(day.dusk, c.tz), P.bl], ['Noon alt.', day.noonAltitude.toFixed(1) + '°', P.wh],
-    ['Rise az.', day.sunriseAzimuth == null ? '—' : Math.round(day.sunriseAzimuth) + '°', P.ye], ['Set az.', day.sunsetAzimuth == null ? '—' : Math.round(day.sunsetAzimuth) + '°', P.rd],
+    ['Dawn', clock(day.dawn), ink.bl], ['Sunrise', clock(sunrise), ink.ye], ['Solar noon', clock(day.noon), ink.wh], ['Sunset', clock(sunset), ink.rd],
+    ['Dusk', clock(day.dusk), ink.bl], ['Noon alt.', day.noonAltitude.toFixed(1) + '°', ink.wh],
+    ['Rise az.', bearing(day.sunriseAzimuth), ink.ye], ['Set az.', bearing(day.sunsetAzimuth), ink.rd],
   ];
-  columns.forEach((cl, k) => {
+  columns.forEach(([label, value, colour], k) => {
     const x = 127 + k * 135;
-    o += `<circle cx="${x}" cy="1504" r="7" fill="${cl[2]}" stroke="${P.wh}" stroke-width="1.5"/>`;
-    o += text(x, 1537, cl[0], 21, P.wh, { w: 500, a: 'middle' });
-    o += text(x, 1572, cl[1], 28, P.wh, { w: 600, a: 'middle' });
+    svg += `<circle cx="${x}" cy="1504" r="7" fill="${colour}" stroke="${ink.wh}" stroke-width="1.5"/>`;
+    svg += text(x, 1537, label, 21, ink.wh, { w: 500, a: 'middle' });
+    svg += text(x, 1572, value, 28, ink.wh, { w: 600, a: 'middle' });
   });
 
-  return o;
+  return svg;
 }
