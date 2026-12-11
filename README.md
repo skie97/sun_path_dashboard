@@ -1,4 +1,4 @@
-# Sun Path Dashboard
+# Sun Path and Solar System Dashboard
 
 A 1200 × 1600 dashboard for colour E Ink displays such as the Seeed E1004. By day it shows a sun-path chart on a white background; at night it shows the solar system on a black background, a browser version of the [Solar System Dashboard](https://github.com/skie97/solar_system_dashboard). Both use the same six-colour palette and Inter typeface.
 

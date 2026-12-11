@@ -1,5 +1,17 @@
 # Feature plan: Solar System view, drawn in the browser
 
+> **Status: delivered (December 2026).** This is the plan as it was written, kept for its
+> reasoning. The [README](../README.md) describes what was built, how to use it and how to
+> maintain it. Where they differ, the README is right. The main changes from this plan:
+>
+> - The asteroid belt shows real asteroids (JPL Small-Body Database elements), not the
+>   Python dashboard's random rocks, and Ceres is labelled.
+> - The starfield is exported by `tools/export-starfield.py` into `starfield.js`; there is no
+>   `sky-decor.js` or `export-sky-decor.py`.
+> - `smoke.html` confirmed that SeeedCraft runs ES modules and was deleted, so no build step
+>   was needed.
+> - Moons (step 8) are measured against JPL Horizons; see the README for their accuracy.
+
 ## Requirement
 
 One static GitHub Pages URL that the Seeed E1004 (via SeeedCraft) loads on every refresh.

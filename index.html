@@ -3,17 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sun Path Dashboard</title>
-<meta name="claude:search" content="A sun path dashboard sized for a 1200 by 1600 colour E Ink display. It draws a polar sky chart of today's sun track, the solstice and equinox tracks, the sun's current position and which side of a facing wall gets direct sun, with sunrise, sunset, daylight and twilight times below. White background with a six-colour palette, like a solar or astronomy poster.">
+<title>Sun Path and Solar System Dashboard</title>
+<meta name="claude:search" content="A dashboard sized for a 1200 by 1600 colour E Ink display that changes with the time of day. From civil dawn to dusk it draws a polar sky chart of today's sun track, the solstice and equinox tracks, the sun's current position and which side of a facing wall gets direct sun, with sunrise, sunset, daylight and twilight times, on a white background. At night it draws a top-down map of the planets around the sun with real asteroids and optional moons, Earth's distance from the sun, the nearest planet and every planet's distance, on a black background. Six-colour palette, like an astronomy poster.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=block" rel="stylesheet">
 <style>
 /* VOICE: quiet instrument panel for a wall-mounted E Ink screen
-   IDEA: a sun-path chart / sky dome as printed on solar site surveys
-   PICTURE: top-down polar sky plot oriented to the wall's facing direction
-   COLOUR and TYPE: Spectra 6 pure palette on a white ground (black ink; blue, green, red, yellow accents); Inter
-   LAYOUT: fixed 1200x1600 canvas, header, dial, title, three stat blocks, eight-column table */
+   IDEA: by day a sun-path chart / sky dome as printed on solar site surveys; at night an
+         astronomy-poster map of the solar system (ported from the Python solar_system_dashboard)
+   PICTURE: day, a top-down polar sky plot oriented to the wall's facing direction;
+            night, a top-down planet map, ecliptic north up, square-root distances
+   COLOUR and TYPE: Spectra 6 palette (pure or device); day on a white ground, night on black,
+         planets in natural colours for the panel to dither; Inter
+   LAYOUT: fixed 1200x1600 canvas. Day: header, dial, title, three stat blocks, eight-column table.
+           Night: header, map, title, two info blocks, eight-column distance strip.
+   The page background follows the view's ground (src/main.js). */
 html,body{margin:0;height:100%;background:#fff;overflow:hidden}
 #stage{display:block;width:100vw;height:100vh}
 #stage .keep-spaces text{white-space:pre}

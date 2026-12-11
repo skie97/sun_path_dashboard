@@ -52,6 +52,9 @@ const EARTH_CONTINENT = [[-6, -3], [-3, -6], [1, -4], [-1, 0], [-3, 1], [-2, 5],
 /** Saturn's rings: [x radius, y radius, colour], outer first. */
 const SATURN_RINGS = [[29, 9, 'outer rings'], [25, 6, 'inner rings']];
 
+/** The page ground: this view draws on the palette's black. */
+export const solarSystemGround = config => PALETTES[config.palette].bk;
+
 const f1 = n => n.toFixed(1);
 
 function planetMarkup({ name, x, y, radius }, ink) {
@@ -99,7 +102,7 @@ export function renderSolarSystem(config, now) {
   const earth = planets.find(p => p.name === 'Earth');
 
   // keep-spaces (styled in index.html) keeps the double spaces Python uses as separators ("TUE  NOV 17").
-  let svg = `<g class="keep-spaces"><rect width="1200" height="1600" fill="${ink.bk}"/>`;
+  let svg = `<g class="keep-spaces"><rect width="1200" height="1600" fill="${solarSystemGround(config)}"/>`;
   // Black-and-white stipple reads as grey on the six-colour panel.
   svg += `<defs><pattern id="stipple" width="2" height="2" patternUnits="userSpaceOnUse"><rect x="1" width="1" height="1" fill="${ink.wh}"/><rect y="1" width="1" height="1" fill="${ink.wh}"/></pattern></defs>`;
 

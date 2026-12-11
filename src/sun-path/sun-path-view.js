@@ -19,6 +19,9 @@ const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const SOLSTICE_DECLINATION = 23.44;
 const HOUR = 3600000, MINUTE = 60000;
 
+/** The page ground: this view draws on the palette's white. */
+export const sunPathGround = config => PALETTES[config.palette].wh;
+
 /* Chart geometry: the horizon circle. */
 const CENTRE_X = 600, CENTRE_Y = 590, HORIZON_RADIUS = 450;
 
@@ -44,7 +47,7 @@ export function renderSunPath(config, now) {
   const clock = instant => formatClock(instant, tz);
 
   let svg = '';
-  svg += `<rect width="1200" height="1600" fill="${ink.bk}"/>`;
+  svg += `<rect width="1200" height="1600" fill="${sunPathGround(config)}"/>`;
   svg += `<defs><clipPath id="dial"><circle cx="${CENTRE_X}" cy="${CENTRE_Y}" r="${HORIZON_RADIUS}"/></clipPath></defs>`;
 
   /* stars */

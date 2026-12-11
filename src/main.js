@@ -5,13 +5,13 @@
 import { readConfig, resolveInstant, isKnownTimeZone, DEFAULTS, SAVED_SETTINGS_KEY } from './config.js';
 import { orientPage } from './shared/svg.js';
 import { formatClock } from './shared/time-zone.js';
-import { renderSunPath } from './sun-path/sun-path-view.js';
-import { renderSolarSystem } from './solar-system/solar-system-view.js';
+import { renderSunPath, sunPathGround } from './sun-path/sun-path-view.js';
+import { renderSolarSystem, solarSystemGround } from './solar-system/solar-system-view.js';
 import { chooseView } from './dashboard-schedule.js';
 
 const DASHBOARDS = {
-  'sun-path': { title: 'Sun Path', render: renderSunPath },
-  'solar-system': { title: 'Solar System', render: renderSolarSystem },
+  'sun-path': { title: 'Sun Path', render: renderSunPath, ground: sunPathGround },
+  'solar-system': { title: 'Solar System', render: renderSolarSystem, ground: solarSystemGround },
 };
 
 const stage = document.getElementById('stage');
@@ -37,6 +37,8 @@ function render() {
   stage.setAttribute('font-family', 'Inter, Helvetica, Arial, sans-serif');
   stage.setAttribute('viewBox', page.viewBox);
   stage.innerHTML = page.markup;
+  // Bars around the drawing (window not 3:4) match its ground instead of staying white.
+  document.body.style.background = dashboard.ground(config);
   document.title = `${dashboard.title} · ${formatClock(now, config.tz)}`;
   // Lets a screenshot service wait for the first complete drawing.
   document.documentElement.dataset.ready = 'true';
