@@ -40,6 +40,8 @@ To preview locally, serve the folder with a local web server, for example `pytho
 
 Run the tests with `npm test` (Node.js 20 or later, no packages to install). `vendor/astronomy.js` is [astronomy-engine](https://github.com/cosinekitty/astronomy) 2.1.19 (MIT licence), copied unchanged from the npm package's `esm/astronomy.js`.
 
+Asteroid positions come from orbital elements in `src/solar-system/asteroid-orbits.js`, downloaded from the [NASA/JPL Small-Body Database](https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html). The page moves each asteroid along a fixed orbit, which slowly drifts from reality, so refresh the elements every year or two with `node --use-system-ca tools/fetch-asteroid-orbits.js`, run the tests, and commit the result.
+
 ## Settings
 
 Add URL parameters to change the defaults, for example:

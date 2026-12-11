@@ -34,7 +34,8 @@ That is expected, and tests use astronomy-engine itself as the reference.
 | --- | --- | --- |
 | Planet positions | JPL Table 1 elements, Kepler solve, heliocentric J2000 ecliptic | `Astronomy.HelioVector` + `Rotation_EQJ_ECL` |
 | Map projection | Screen radius = `475/√30.45 · √r`, centre (600, 585), z ignored, y flipped | Plain JS |
-| Starfield, asteroid belt | `random.Random(42)` / `Random(64)` (MT19937) | Export the candidate points once from Python as a JSON constant, so the layout matches exactly and no MT19937 port is needed. The belt's overlap filter (labels, sun) stays at runtime. |
+| Starfield | `random.Random(42)` (MT19937) | Export the points once from Python as a constant, so the layout matches exactly. |
+| Asteroid belt | 148 random decorative rocks between 2.2 and 3.2 AU (`Random(64)`) | **Real asteroids (decided):** the 300 largest main-belt asteroids and 60 largest Jupiter Trojans, from JPL Small-Body Database elements, moved along two-body Kepler orbits. Error is about 0.0001 AU near the elements' epoch and about 0.014 AU three years later (under a pixel). Refresh with `node --use-system-ca tools/fetch-asteroid-orbits.js` every year or two. Rocks that overlap labels or the sun are still hidden. |
 | Planet label placement | Candidate search inside the map bounds | Plain JS, as a pure function |
 | Moons (optional, `SHOW_MOONS`) | astronomy-engine (Moon, Galilean moons) + Fourier fits (Titan, Titania, Triton) | astronomy-engine for the first five. The three Fourier fits are ported as constants. |
 | Info blocks, distance strip, header | Pillow text | SVG text |
@@ -63,14 +64,18 @@ src/
   sun-path/sun-day.js          sunrise, sunset, twilight, noon, sun-on-wall interval   (pure)
   sun-path/sun-path-view.js    renderSunPath(config, instant) → SVG markup string
   solar-system/planet-positions.js   heliocentric ecliptic positions, distances, nearest planet
-  solar-system/sky-decor.js          star and belt candidate points (generated constant)
+  solar-system/asteroid-orbits.js   generated: JPL elements for 360 asteroids
+  solar-system/asteroid-positions.js   Kepler propagation of those elements
+  solar-system/sky-decor.js          star points (generated constant)
   solar-system/map-layout.js         projection, label placement, belt filtering   (pure)
   solar-system/solar-system-view.js  renderSolarSystem(config, instant) → SVG markup string
 tests/
   *.test.js                    node:test, zero dependencies
   fixtures/                    golden SVGs and reference values
 tools/
-  export-sky-decor.py          one-off: dumps the Python star and belt points
+  export-sky-decor.py          one-off: dumps the Python star points
+  fetch-asteroid-orbits.js     refreshes asteroid-orbits.js from the JPL Small-Body Database
+  update-golden-svgs.js        regenerates reference SVGs after a reviewed change
 ```
 
 Why this shape:
@@ -109,7 +114,7 @@ about 1,000 lines with no testable units. That is worse for a feature this size.
    golden SVGs are regenerated.
 3. **Planet positions.** Thin layer over astronomy-engine: distances from the sun and from
    Earth, and the nearest planet (Earth excluded).
-4. **Map layout.** Tests for the √-scale projection (Neptune at about 472 px), label
+4. **Real asteroids** (done), then **map layout.** Tests for the √-scale projection (Neptune at about 472 px), label
    boxes staying inside x∈[35,1165], y∈[84,1100], and belt rocks skipped where they overlap
    labels.
 5. **Solar-system view.** Header, map, title, info blocks and distance strip as SVG. Check
