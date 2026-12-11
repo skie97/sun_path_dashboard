@@ -5,7 +5,8 @@
  * so code past this point can trust every field. URL parameters win over saved settings.
  *
  * Config: { lat, lon, facing (0–360), tz (IANA name), t (fixed time text or ''),
- *           palette ('pure' | 'device'), rotate (0 | 90 | 180 | 270) }
+ *           palette ('pure' | 'device'), rotate (0 | 90 | 180 | 270),
+ *           view ('auto' | 'sun-path' | 'solar-system') }
  */
 import { tzOffset } from './shared/time-zone.js';
 import { PALETTES } from './shared/palette.js';
@@ -22,6 +23,9 @@ export const DEFAULTS = Object.freeze({
 export const SAVED_SETTINGS_KEY = 'sunpath-cfg';
 
 const ROTATIONS = [0, 90, 180, 270];
+
+/** Which dashboard to draw; 'auto' picks by time of day (dashboard-schedule.js). */
+export const VIEWS = Object.freeze(['auto', 'sun-path', 'solar-system']);
 
 const numberOr = (value, fallback) =>
   (value === null || value === undefined || value === '' || !isFinite(+value)) ? fallback : +value;
@@ -52,6 +56,7 @@ export function readConfig(query, saved) {
     t: query.get('t') || saved.t || '',
     palette: Object.hasOwn(PALETTES, query.get('palette') ?? '') ? query.get('palette') : 'pure',
     rotate: ROTATIONS.includes(rotate) ? rotate : 0,
+    view: VIEWS.includes(query.get('view')) ? query.get('view') : 'auto',
   };
 }
 

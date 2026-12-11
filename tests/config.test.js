@@ -5,7 +5,7 @@ import { readConfig, resolveInstant, DEFAULTS } from '../src/config.js';
 const read = (search, saved = {}) => readConfig(new URLSearchParams(search), saved);
 
 test('should_use_defaults_when_nothing_is_set', () => {
-  assert.deepEqual(read(''), { ...DEFAULTS, palette: 'pure', rotate: 0 });
+  assert.deepEqual(read(''), { ...DEFAULTS, palette: 'pure', rotate: 0, view: 'auto' });
 });
 
 test('should_prefer_url_parameters_over_saved_settings', () => {
@@ -38,6 +38,13 @@ test('should_accept_only_quarter_turn_rotations', () => {
 test('should_accept_only_known_palettes', () => {
   assert.equal(read('?palette=device').palette, 'device');
   assert.equal(read('?palette=neon').palette, 'pure');
+});
+
+test('should_choose_the_view_automatically_unless_one_is_named', () => {
+  assert.equal(read('').view, 'auto');
+  assert.equal(read('?view=solar-system').view, 'solar-system');
+  assert.equal(read('?view=sun-path').view, 'sun-path');
+  assert.equal(read('?view=moon').view, 'auto');
 });
 
 test('should_use_the_clock_when_no_fixed_time_is_set', () => {

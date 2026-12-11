@@ -11,6 +11,9 @@ import * as Astronomy from '../../vendor/astronomy.js';
 /** The planets in order from the sun; also the order of the dashboard's distance strip. */
 export const PLANET_NAMES = Object.freeze(['Mercury', 'Venus', 'Earth', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune']);
 
+/** Kilometres in one astronomical unit (IAU 2012). */
+export const KM_PER_AU = Astronomy.KM_PER_AU;
+
 const EQUATORIAL_TO_ECLIPTIC = Astronomy.Rotation_EQJ_ECL();
 const DAY = 86400000;
 const EARTH_SIDEREAL_YEAR_DAYS = 365.256363;

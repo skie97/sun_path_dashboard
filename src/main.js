@@ -6,6 +6,14 @@ import { readConfig, resolveInstant, isKnownTimeZone, DEFAULTS, SAVED_SETTINGS_K
 import { orientPage } from './shared/svg.js';
 import { formatClock } from './shared/time-zone.js';
 import { renderSunPath } from './sun-path/sun-path-view.js';
+import { renderSolarSystem } from './solar-system/solar-system-view.js';
+
+// DEBT: 'auto' draws the sun path until dashboard-schedule.js lands (plan step 6).
+const DASHBOARDS = {
+  'sun-path': { title: 'Sun Path', render: renderSunPath },
+  'solar-system': { title: 'Solar System', render: renderSolarSystem },
+};
+const dashboardFor = config => DASHBOARDS[config.view] || DASHBOARDS['sun-path'];
 
 const stage = document.getElementById('stage');
 const form = document.getElementById('cfg');
@@ -25,11 +33,12 @@ const currentConfig = () => readConfig(new URLSearchParams(location.search), sav
 function render() {
   const config = currentConfig();
   const now = resolveInstant(config, Date.now());
-  const page = orientPage(renderSunPath(config, now), config.rotate);
+  const dashboard = dashboardFor(config);
+  const page = orientPage(dashboard.render(config, now), config.rotate);
   stage.setAttribute('font-family', 'Inter, Helvetica, Arial, sans-serif');
   stage.setAttribute('viewBox', page.viewBox);
   stage.innerHTML = page.markup;
-  document.title = `Sun Path · ${formatClock(now, config.tz)}`;
+  document.title = `${dashboard.title} · ${formatClock(now, config.tz)}`;
   // Lets a screenshot service wait for the first complete drawing.
   document.documentElement.dataset.ready = 'true';
 }
