@@ -12,6 +12,29 @@ import * as Astronomy from '../../vendor/astronomy.js';
 export const PLANET_NAMES = Object.freeze(['Mercury', 'Venus', 'Earth', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune']);
 
 const EQUATORIAL_TO_ECLIPTIC = Astronomy.Rotation_EQJ_ECL();
+const DAY = 86400000;
+const EARTH_SIDEREAL_YEAR_DAYS = 365.256363;
+
+/** Heliocentric J2000 ecliptic vector of a planet at an instant (AU). */
+const eclipticVector = (name, instant) =>
+  Astronomy.RotateVector(EQUATORIAL_TO_ECLIPTIC, Astronomy.HelioVector(Astronomy.Body[name], Astronomy.MakeTime(new Date(instant))));
+
+/** A planet's mean distance from the sun (AU), from its orbital period by Kepler's third law. */
+export const semiMajorAxis = name =>
+  (Astronomy.PlanetOrbitalPeriod(Astronomy.Body[name]) / EARTH_SIDEREAL_YEAR_DAYS) ** (2 / 3);
+
+/**
+ * Points evenly spaced in time around one whole orbit, starting at the planet's position
+ * at `instant`. Even time steps crowd points near aphelion, as Kepler's second law says.
+ * @returns {Array<{x: number, y: number, z: number}>}  heliocentric ecliptic AU
+ */
+export function orbitGuide(name, instant, pointCount) {
+  const stepDays = Astronomy.PlanetOrbitalPeriod(Astronomy.Body[name]) / pointCount;
+  return Array.from({ length: pointCount }, (_, k) => {
+    const { x, y, z } = eclipticVector(name, instant + k * stepDays * DAY);
+    return { x, y, z };
+  });
+}
 
 /**
  * @typedef {{name: string, x: number, y: number, z: number, longitude: number,
@@ -25,9 +48,7 @@ const EQUATORIAL_TO_ECLIPTIC = Astronomy.Rotation_EQJ_ECL();
  *   planets in PLANET_NAMES order; nearestToEarth is never Earth
  */
 export function describeSolarSystem(instant) {
-  const time = Astronomy.MakeTime(new Date(instant));
-  const vectors = PLANET_NAMES.map(name =>
-    Astronomy.RotateVector(EQUATORIAL_TO_ECLIPTIC, Astronomy.HelioVector(Astronomy.Body[name], time)));
+  const vectors = PLANET_NAMES.map(name => eclipticVector(name, instant));
   const earth = vectors[PLANET_NAMES.indexOf('Earth')];
 
   const planets = PLANET_NAMES.map((name, i) => {

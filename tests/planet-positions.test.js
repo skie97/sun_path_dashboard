@@ -2,7 +2,7 @@
 // (skie97/solar_system_dashboard, assets/dashboard-preview.png), printed to 2–3 decimals.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeSolarSystem, PLANET_NAMES } from '../src/solar-system/planet-positions.js';
+import { describeSolarSystem, orbitGuide, semiMajorAxis, PLANET_NAMES } from '../src/solar-system/planet-positions.js';
 
 const PREVIEW_INSTANT = Date.parse('2026-11-17T16:15:00Z');
 const PREVIEW_DISTANCES_FROM_SUN = {
@@ -56,4 +56,24 @@ test('should_give_longitudes_between_0_and_360', () => {
   for (const planet of describeSolarSystem(Date.UTC(2030, 5, 1)).planets) {
     assert.ok(planet.longitude >= 0 && planet.longitude < 360, `${planet.name}: ${planet.longitude}`);
   }
+});
+
+test('should_give_semi_major_axes_from_the_orbital_periods', () => {
+  assert.ok(Math.abs(semiMajorAxis('Earth') - 1) < 0.001);
+  assert.ok(Math.abs(semiMajorAxis('Jupiter') - 5.20) < 0.01);
+  assert.ok(Math.abs(semiMajorAxis('Neptune') - 30.07) < 0.05);
+});
+
+test('should_trace_one_whole_orbit_for_the_orbit_guide', () => {
+  const points = orbitGuide('Mars', PREVIEW_INSTANT, 60);
+  assert.equal(points.length, 60);
+  // Mars ranges from 1.38 AU (perihelion) to 1.67 AU (aphelion); a full orbit reaches both.
+  const distances = points.map(p => Math.hypot(p.x, p.y, p.z));
+  assert.ok(Math.min(...distances) < 1.39 && Math.max(...distances) > 1.66);
+});
+
+test('should_include_the_planets_current_position_in_its_orbit_guide', () => {
+  const [first] = orbitGuide('Venus', PREVIEW_INSTANT, 40);
+  const venus = describeSolarSystem(PREVIEW_INSTANT).planets.find(p => p.name === 'Venus');
+  assert.ok(Math.hypot(first.x - venus.x, first.y - venus.y, first.z - venus.z) < 1e-9);
 });
