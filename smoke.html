@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Renderer smoke test</title>
+<!-- One-off check of what SeeedCraft's renderer supports. Point the display at this page once,
+     read the three lines, then delete this file (step 1 of docs/PLAN-solar-system-view.md). -->
+<style>
+html,body{margin:0;background:#fff;color:#000;font:bold 64px/1.5 Helvetica,Arial,sans-serif}
+main{padding:80px}
+.fail{color:#f00}.pass{color:#00f}
+</style>
+</head>
+<body>
+<main>
+  <div id="js" class="fail">1. JavaScript: NO</div>
+  <div id="module" class="fail">2. Modules: NO</div>
+  <div id="astronomy" class="fail">3. Astronomy: NO</div>
+  <div id="detail" style="font-size:32px;font-weight:normal"></div>
+</main>
+<script>
+  var js = document.getElementById('js');
+  js.textContent = '1. JavaScript: YES';
+  js.className = 'pass';
+  document.getElementById('detail').textContent = navigator.userAgent;
+</script>
+<script type="module">
+  const show = (id, label, ok) => {
+    const line = document.getElementById(id);
+    line.textContent = label;
+    line.className = ok ? 'pass' : 'fail';
+  };
+  show('module', '2. Modules: YES', true);
+  try {
+    const Astronomy = await import('./vendor/astronomy.js');
+    const earth = Astronomy.HelioDistance(Astronomy.Body.Earth, new Date());
+    show('astronomy', `3. Astronomy: YES (Earth ${earth.toFixed(3)} AU)`, true);
+  } catch (error) {
+    show('astronomy', `3. Astronomy: ERROR ${error.message}`, false);
+  }
+  document.documentElement.dataset.ready = 'true';
+</script>
+</body>
+</html>

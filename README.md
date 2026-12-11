@@ -2,7 +2,7 @@
 
 A 1200 × 1600 sun-path dashboard for colour E Ink displays such as the Seeed E1004. It is a companion to the [Solar System Dashboard](https://github.com/skie97/solar_system_dashboard) and uses the same six-colour palette and Inter typeface, on a white background.
 
-The dashboard is a single static web page. The display loads `index.html` directly, and the page draws everything in the browser, so no build step, server code, API or credentials are needed.
+The dashboard is a static web page. The display loads `index.html`, and its JavaScript modules in `src/` draw everything in the browser, so no build step, server code, API or credentials are needed.
 
 ## What it shows
 
@@ -30,11 +30,15 @@ The page redraws itself every minute. On a display that refreshes every 30 minut
 
 Any static host works. With GitHub Pages:
 
-1. Put `index.html` in the root of the repository.
+1. Keep `index.html`, `src/`, `vendor/` and `.nojekyll` in the root of the repository.
 2. Under **Settings → Pages → Build and deployment**, choose **Deploy from a branch** and select the branch and the `/ (root)` folder.
 3. Point the display at `https://<owner>.github.io/<repository>/`.
 
-The page also works when opened straight from disk (`file://`) or from a local web server.
+To preview locally, serve the folder with a local web server, for example `python -m http.server`, and open `http://localhost:8000/`. Opening `index.html` straight from disk (`file://`) does not work, because browsers do not load JavaScript modules from disk.
+
+## Development
+
+Run the tests with `npm test` (Node.js 20 or later, no packages to install). `vendor/astronomy.js` is [astronomy-engine](https://github.com/cosinekitty/astronomy) 2.1.19 (MIT licence), copied unchanged from the npm package's `esm/astronomy.js`.
 
 ## Settings
 
